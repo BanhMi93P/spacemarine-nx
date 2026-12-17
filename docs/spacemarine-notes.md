@@ -73,7 +73,8 @@
   - Added `v63` (`sub_82593198` stores uninitialized `v63` before load) to `app/config/scratch_vectors_read_on_entry.txt`. Verified `sub_82260EC0` `v60` is a false positive (`vpkuwus128` writes full 128 bits before `vpkuhum128` reads `v60`). Keep `SASRT_REG_LIVENESS_EXIT_ABI=0` until `sub_823845B8` / `sub_8260EAF0` are audited.
   - Re-ran `codegen.ps1` (exit `0`, `0` `UnresolvedCall`, `0` `Unresolved conditional branch`) and `post_codegen.py` (exit `0`, `86,614` functions).
   - Re-verified `switch_check.py --code 82200000:8313E6E4`: **`truncated: 0`, `wrong targets: 0`, `missed: 0`, `table jumps with no generated code: 0`** (`477` switches, `1,786` indirect, `4` benign fn-ptr-table odd shapes).
-  - Re-verified `built_ptr_scan.py`: **`0 candidates`** (`86,894` functions registered).
+  - **Pending codegen items / gap pointers resolved in Phase 2B:** Fixed `0x824A3880..0x824A38DC`, `0x83062840`, `30` `built_ptr_scan` callbacks, `2` `switch_tables`, plus `136` gap data pointers via `tools/pointer_fixpoint.py` (`86,737` functions, `3,956,124` instructions; `0` unresolved calls/branches, `0` truncated/wrong switches, `0` `built_ptr_scan` candidates).
+  - Detailed XDK `2.0.20500.16384 D3D9LTCG` audit saved in `W:\temp\phase2b_sm_d3d_audit.txt` and `W:\temp\phase2b_rs_ss.txt` (`sub_82232610` `Direct3D_CreateDevice`, `sub_8223D700` `CDevice_Initialize`, `sub_8223CDF0` `InitializeApiState`, `101` RS + `20` SS setters, `kDeviceOffset*` offsets shifted `-128` bytes vs TEW in `0x318C..0x3290`, `Constants` at `+0x480`).
 - **Shader Dump (`tools/renut_shader_dump.py --extra-files`):**
   - Dumped `W:\spacemarine-nx\out\renut_shader_dump`: **`869` `ps_*.bin` + `1,113` `vs_*.bin` = `1,982` unique containers**.
 - **Emulated PC Reference (`W:\temp\build_pc_emu\renut.exe`, `-DBANJO_RENUT_RENDERER=OFF`):**
