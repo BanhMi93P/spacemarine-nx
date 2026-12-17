@@ -1,2 +1,11 @@
 # spacemarine-nx: named functions and hand-verified function boundaries for Space Marine.
 [functions]
+# First codegen (2026-12-17): 3 UnresolvedCall errors in default.xex + default.xexp (verified in out/renut_image.bin):
+# 1. 0x82B75DF8..0x82B75E68: mid-function blr at 0x82B75E5C split the trailing block (0x82B75E60 mr r8,r10; b 0x82B75E34)
+#    from its owner; 0x82B75E1C branches to 0x82B75E60, and 0x82B75E68 starts the next function.
+"0x82B75DF8" = { end = 0x82B75E68 }
+# 2. 0x82BB11F8..0x82BB12E8: mid-function blr at 0x82BB1290 split the trailing path (0x82BB12DC b 0x82BB1288,
+#    0x82BB12E0 li r3,0; blr) from its owner; 0x82BB127C branches to 0x82BB1294, and 0x82BB12E8 starts the next function.
+"0x82BB11F8" = { end = 0x82BB12E8 }
+# 3. 0x82F4E9A8..0x82F4E9E8: 16-instruction leaf initializer reached by tail jump from 0x83111F20 (`b 0x82F4E9A8`).
+"0x82F4E9A8" = { end = 0x82F4E9E8 }

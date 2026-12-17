@@ -4,7 +4,7 @@
 #   powershell -File tools/codegen.ps1 [-Rexglue <path>] [-Log <file>]
 param([string]$Rexglue = "", [string]$Log = "")
 $root = Split-Path -Parent $PSScriptRoot
-if (-not $Rexglue) { $Rexglue = Join-Path $root "out\host\rexglue.exe" }
+if (-not $Rexglue) { $Rexglue = Join-Path $root "sdk\out\win-amd64\rexglue.exe" }
 if (-not $Log) { $Log = Join-Path $root "out\codegen.log" }
 $env:REXGLUE_DUMP_IMAGE = Join-Path $root "out\renut_image.bin"
 Push-Location (Join-Path $root "app")
