@@ -1,0 +1,1 @@
+# spacemarine-nx: empty until locals_choice.py runs on Space Marine

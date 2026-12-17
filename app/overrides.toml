@@ -1,0 +1,4 @@
+# spacemarine-nx: function boundaries & indirect call overrides discovered for Space Marine.
+# Hand-written entries belong in config/renut_funcs.toml.
+
+[functions]
