@@ -1,0 +1,3 @@
+# spacemarine-nx: scratch vector registers genuinely read on entry by pointer-reached guest functions.
+# Kept live across indirect calls by tools/reg_liveness.py so localized copies match generated code.
+v63 # sub_82593198 stores v63 at 80(r1) (`stvx128 v63,r0,r7`) before writing v63 via `lvx128 v63,r0,r6`

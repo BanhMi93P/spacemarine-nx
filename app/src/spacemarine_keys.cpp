@@ -11,7 +11,13 @@
 #include <thread>
 
 #include "profiler/profiler.h"
+#if BANJO_RENUT_RENDERER
 #include "renut_engine/display_sync.h"
+#else
+namespace renut::frame_stats {
+void OnGameThreadWait(double, int) {}
+}  // namespace renut::frame_stats
+#endif
 
 REXCVAR_DEFINE_BOOL(banjo_native_reverb, false, "SpaceMarine/Not built", "Native XAudio reverb (not in this port)")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
@@ -47,6 +53,7 @@ void renutFrameLimit() {
   }();
   const int live = g_frame_cap_live.load(std::memory_order_relaxed);
   const int fps = live >= 0 ? live : configured;
+#if BANJO_RENUT_RENDERER
   if (fps <= 0) {
     static const bool pacing = banjo::display_sync::FramePacingOn();
     if (pacing)
@@ -57,6 +64,10 @@ void renutFrameLimit() {
   const bool hold = drain && banjo::display_sync::TakeHold();
   constexpr uint64_t kRefreshNs = 16'666'667ull;
   banjo::display_sync::Start();
+#else
+  if (fps <= 0)
+    return;
+#endif
   static clock::time_point next = clock::now();
   static uint64_t previous_release = 0;
   const clock::time_point wait_start = clock::now();
@@ -74,6 +85,7 @@ void renutFrameLimit() {
         std::this_thread::yield();
     }
   };
+#if BANJO_RENUT_RENDERER
   bool anchored = false;
   uint64_t release = banjo::display_sync::NextRelease(
       uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(now.time_since_epoch()).count()), previous_release,
@@ -93,6 +105,14 @@ void renutFrameLimit() {
     else
       wait_until(next);
   }
+#else
+  (void)previous_release;
+  next += frame;
+  if (next <= now)
+    next = now;
+  else
+    wait_until(next);
+#endif
   banjo::profiler::RecordLimiterWait(std::chrono::duration<double, std::milli>(clock::now() - wait_start).count());
 }
 

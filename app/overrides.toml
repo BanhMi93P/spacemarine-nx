@@ -1,4 +1,66 @@
 # spacemarine-nx: function boundaries & indirect call overrides discovered for Space Marine.
 # Hand-written entries belong in config/renut_funcs.toml.
+# NOTE: [functions] MUST come BEFORE [[switch_tables]] in TOML so keys stay under [functions].
 
 [functions]
+# Vtable entry at 0x8215E850 (between .pdata entries 0x83062710 and 0x830629B8); owns switch bctr at 0x8306287C (17 cases).
+"0x83062840" = { end = 0x830629B8 }
+
+# 30 function pointers materialized via lis/addi (tools/built_ptr_scan.py) missed by static discovery:
+"0x822B1268" = { end = 0x822B1278 } # vtable thunk built at 0x822B4CB8
+"0x822B1548" = { end = 0x822B1558 } # vtable thunk built at 0x822B4E38
+"0x824064D8" = { end = 0x824064E0 } # adjustor thunk built at 0x8240A3B0
+"0x8256AA28" = { end = 0x8256AA64 } # callback built at 0x828B56A0
+"0x82572270" = { end = 0x82572280 } # vtable thunk built at 0x825792D0, 0x828DBCB8
+"0x825AD230" = { end = 0x825AD24C } # thunk built at 0x825AD67C, 0x825AD91C
+"0x825BA7A0" = { end = 0x825BA7BC } # thunk built at 0x825A2884..0x825E3EAC (28 sites)
+"0x828C3758" = { end = 0x828C3768 } # vtable thunk built at 0x822B4D38, 0x828C3FF0
+"0x828D69B0" = { end = 0x828D69C0 } # vtable thunk built at 0x828DBAB8
+"0x828D6AD8" = { end = 0x828D6AE8 } # vtable thunk built at 0x828DBB38
+"0x828D6D28" = { end = 0x828D6D38 } # vtable thunk built at 0x828DBC38
+"0x828D72F0" = { end = 0x828D7300 } # vtable thunk built at 0x828DBFD8
+"0x8293F5C8" = { end = 0x8293F5D8 } # vtable thunk built at 0x82943C00
+"0x829406B8" = { end = 0x829406C8 } # vtable thunk built at 0x822B4630, 0x822B48B8, 0x82944F50
+"0x82940FB8" = { end = 0x82940FC8 } # vtable thunk built at 0x82946984
+"0x82940FC8" = { end = 0x82940FD8 } # vtable thunk built at 0x82946A94
+"0x82940FD8" = { end = 0x82940FE8 } # vtable thunk built at 0x829470F0
+"0x829EF008" = { end = 0x829EF024 } # vtable dispatch callback built at 0x829F0588
+"0x82AC2298" = { end = 0x82AC22C0 } # callback built at 0x82AC24CC
+"0x82AC22C0" = { end = 0x82AC22E8 } # callback built at 0x82AC24D4
+"0x82AC22E8" = { end = 0x82AC2300 } # callback built at 0x82AC24DC
+"0x82AC2300" = { end = 0x82AC2318 } # callback built at 0x82AC24E4
+"0x82AC2318" = { end = 0x82AC2330 } # callback built at 0x82AC248C
+"0x82AC2330" = { end = 0x82AC2348 } # callback built at 0x82AC2484
+"0x82AC2348" = { end = 0x82AC2360 } # callback built at 0x82AC2488
+"0x82BBC6C8" = { end = 0x82BBC6D8 } # helper callback built at 0x82BBD7F4
+"0x82BBC6D8" = { end = 0x82BBC74C } # callback built at 0x82BBD800
+"0x82F29288" = { end = 0x82F29290 } # return-0 stub built at 0x82F293C4
+"0x82F3A6F0" = { end = 0x82F3A6F4 } # void blr stub built at 0x82F3A7B4
+"0x830A4C38" = { end = 0x830A4C3C } # tail-jump stub built at 0x830A4C98
+
+# sub_8238D800: absolute table at 0x8238DA80, 79 cases (bound at 0x8238DA60); generated switch on wrong register r6 (tools/switch_check.py)
+[[switch_tables]]
+address = 0x8238DA7C
+register = 11
+labels = [
+    0x8238DC80, 0x8238DD30, 0x8238D924, 0x8238D924, 0x8238DD38, 0x8238DD4C, 0x8238DD54, 0x8238DE00,
+    0x8238DD74, 0x8238DD8C, 0x8238DDA0, 0x8238D924, 0x8238DF0C, 0x8238E030, 0x8238E154, 0x8238E274,
+    0x8238E394, 0x8238E3A0, 0x8238E3AC, 0x8238E3B8, 0x8238E3C4, 0x8238E3D0, 0x8238E3DC, 0x8238E3E8,
+    0x8238E3F4, 0x8238E400, 0x8238E40C, 0x8238E418, 0x8238E424, 0x8238E430, 0x8238E43C, 0x8238E448,
+    0x8238E454, 0x8238E460, 0x8238E46C, 0x8238E478, 0x8238E484, 0x8238E490, 0x8238E49C, 0x8238E4A8,
+    0x8238E4B4, 0x8238E4C0, 0x8238E4CC, 0x8238E4D8, 0x8238E4E4, 0x8238E4F0, 0x8238E4FC, 0x8238E508,
+    0x8238E514, 0x8238E520, 0x8238E52C, 0x8238E538, 0x8238E544, 0x8238E550, 0x8238E55C, 0x8238E568,
+    0x8238E574, 0x8238E580, 0x8238E58C, 0x8238E598, 0x8238E5A4, 0x8238E5B0, 0x8238E5BC, 0x8238E5C8,
+    0x8238E5D4, 0x8238E5E0, 0x8238E5EC, 0x8238E5F8, 0x8238E604, 0x8238E6D0, 0x8238E79C, 0x8238DD38,
+    0x8238D924, 0x8238D924, 0x8238DDD0, 0x8238DBBC, 0x8238E8B4, 0x8238E8B4, 0x8238E8B4,
+]
+
+# sub_82ED44D8: absolute table at 0x82ED4764, 20 cases (bound at 0x82ED4740); generated truncated 1-case switch (tools/switch_check.py)
+[[switch_tables]]
+address = 0x82ED4760
+register = 11
+labels = [
+    0x82ED47B4, 0x82ED47EC, 0x82ED4808, 0x82ED47B4, 0x82ED47B4, 0x82ED4834, 0x82ED47B4, 0x82ED47B4,
+    0x82ED4834, 0x82ED47D0, 0x82ED4834, 0x82ED47D0, 0x82ED47D0, 0x82ED47B4, 0x82ED4808, 0x82ED4808,
+    0x82ED4808, 0x82ED47B4, 0x82ED47B4, 0x82ED47B4,
+]

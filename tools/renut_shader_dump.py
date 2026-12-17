@@ -11,7 +11,7 @@ XXH3 of header + physical block, as D3DDevice_Create*Shader receives them):
     renderer's own capture folder, shader_capture/, holds the ones its cache lacked): copied as they are.
 
   python tools/renut_shader_dump.py --image out/default_image.bin --dumps out/pc/shaders out/pc/shader_capture
-                                    --out out/renut_shader_dump
+                                    --extra-files path/to/game.xsc --out out/renut_shader_dump
 """
 import argparse
 import os
@@ -44,26 +44,42 @@ def find_shader_headers(data, aligned=True):
     return hdrs
 
 
+def dump_from_bytes(data, out_dir, aligned=True):
+    found = {'vs': 0, 'ps': 0}
+    written = 0
+    for h in find_shader_headers(data, aligned=aligned):
+        virt, phys = struct.unpack_from(">II", data, h + 4)
+        blob = data[h:h + virt + phys]
+        if len(blob) != virt + phys:
+            continue
+        kind = 'vs' if struct.unpack_from(">I", data, h)[0] & 1 else 'ps'
+        name = '%s_%s.bin' % (kind, xxhash.xxh3_64_hexdigest(blob))
+        path = os.path.join(out_dir, name)
+        if not os.path.exists(path):
+            open(path, 'wb').write(blob)
+            written += 1
+        found[kind] += 1
+    return found, written
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--image', required=True)
     ap.add_argument('--dumps', nargs='*', default=[])
+    ap.add_argument('--extra-files', nargs='*', default=[])
     ap.add_argument('--out', required=True)
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     image = open(a.image, 'rb').read()
-    found = {'vs': 0, 'ps': 0}
-    for h in find_shader_headers(image):
-        virt, phys = struct.unpack_from(">II", image, h + 4)
-        blob = image[h:h + virt + phys]
-        if len(blob) != virt + phys:
+    found, _ = dump_from_bytes(image, a.out, aligned=True)
+    extra_found = {'vs': 0, 'ps': 0}
+    for ef in a.extra_files:
+        if not os.path.isfile(ef):
             continue
-        kind = 'vs' if struct.unpack_from(">I", image, h)[0] & 1 else 'ps'
-        name = '%s_%s.bin' % (kind, xxhash.xxh3_64_hexdigest(blob))
-        path = os.path.join(a.out, name)
-        if not os.path.exists(path):
-            open(path, 'wb').write(blob)
-        found[kind] += 1
+        ef_data = open(ef, 'rb').read()
+        ef_found, _ = dump_from_bytes(ef_data, a.out, aligned=False)
+        extra_found['vs'] += ef_found['vs']
+        extra_found['ps'] += ef_found['ps']
     copied = 0
     for folder in a.dumps:
         if not os.path.isdir(folder):
@@ -75,8 +91,8 @@ def main():
                     open(dst, 'wb').write(open(os.path.join(folder, name), 'rb').read())
                     copied += 1
     total = len([n for n in os.listdir(a.out) if n.endswith('.bin')])
-    print('renut_shader_dump: %d vertex and %d pixel shader containers in the image; %d copied from run dumps; %d in %s'
-          % (found['vs'], found['ps'], copied, total, a.out))
+    print('renut_shader_dump: %d vertex and %d pixel shader containers in the image; %d vs and %d ps in extra files; %d copied from run dumps; %d in %s'
+          % (found['vs'], found['ps'], extra_found['vs'], extra_found['ps'], copied, total, a.out))
 
 
 if __name__ == '__main__':

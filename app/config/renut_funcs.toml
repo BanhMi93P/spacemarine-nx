@@ -9,3 +9,6 @@
 "0x82BB11F8" = { end = 0x82BB12E8 }
 # 3. 0x82F4E9A8..0x82F4E9E8: 16-instruction leaf initializer reached by tail jump from 0x83111F20 (`b 0x82F4E9A8`).
 "0x82F4E9A8" = { end = 0x82F4E9E8 }
+# 4. 0x824A3880..0x824A38DC: mid-function blr at 0x824A3890 split the loop continuation (0x824A38BC conditional
+#    branch back to 0x824A388C, exiting at 0x824A38D8 blr). Fixes "Unresolved conditional branch to 0x824A388C".
+"0x824A3880" = { end = 0x824A38DC }

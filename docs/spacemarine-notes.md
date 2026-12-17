@@ -63,3 +63,24 @@
 | `W:\dlc-update\update\**\*.op360` + other | 0 | 0 | 0 | 0 | Scanned all `28` `.op360` (`28` zlib streams) + raw |
 | `W:\dlc-update\dlc\**\*.op360` + other | 0 | 0 | 0 | 0 | Scanned all `21` `.op360` (`21` zlib streams) + raw |
 | **Grand Total (SHA-1 Deduplicated)** | — | **869** | — | **1,113** | **`1,982` unique shaders total** |
+
+---
+
+## 5. Phase 2B-1 Verification, Shader Dump & D3D9LTCG Matching (2026-12-17)
+- **Clean Codegen & Overrides:**
+  - Added `"0x824A3880" = { end = 0x824A38DC }` in `app/config/renut_funcs.toml`.
+  - Added `"0x83062840" = { end = 0x830629B8 }` (vtable ref at `0x8215E850`, owns `bctr 0x8306287C`), all `30` verified `built_ptr_scan` callbacks, and both `[[switch_tables]]` overrides (`0x8238DA7C` bound 79 on `r11`, `0x82ED4760` bound 20 on `r11`) to `app/overrides.toml`.
+  - Added `v63` (`sub_82593198` stores uninitialized `v63` before load) to `app/config/scratch_vectors_read_on_entry.txt`. Verified `sub_82260EC0` `v60` is a false positive (`vpkuwus128` writes full 128 bits before `vpkuhum128` reads `v60`). Keep `SASRT_REG_LIVENESS_EXIT_ABI=0` until `sub_823845B8` / `sub_8260EAF0` are audited.
+  - Re-ran `codegen.ps1` (exit `0`, `0` `UnresolvedCall`, `0` `Unresolved conditional branch`) and `post_codegen.py` (exit `0`, `86,614` functions).
+  - Re-verified `switch_check.py --code 82200000:8313E6E4`: **`truncated: 0`, `wrong targets: 0`, `missed: 0`, `table jumps with no generated code: 0`** (`477` switches, `1,786` indirect, `4` benign fn-ptr-table odd shapes).
+  - Re-verified `built_ptr_scan.py`: **`0 candidates`** (`86,894` functions registered).
+- **Shader Dump (`tools/renut_shader_dump.py --extra-files`):**
+  - Dumped `W:\spacemarine-nx\out\renut_shader_dump`: **`869` `ps_*.bin` + `1,113` `vs_*.bin` = `1,982` unique containers**.
+- **Emulated PC Reference (`W:\temp\build_pc_emu\renut.exe`, `-DBANJO_RENUT_RENDERER=OFF`):**
+  - Configured with `C:/tools/bin/glslangValidator.exe` (`BANJO_GLSLANG_VALIDATOR`), added `#if BANJO_RENUT_RENDERER` guards + `OnGameThreadWait` stub in `app/src/spacemarine_keys.cpp`.
+  - Booted `0.0.4.3` with `--game_data_root=W:/game --update_data_root=W:/dlc-update/update`: mounted `2,567` base + `104` TU entries, applied `default.xexp`, passed `44534/44534` self-checks, initialized `5451082C` shader storage & Xenos Vulkan pipeline creation (`Creating graphics pipeline state with VS 1E6883FCCDE1F688`), then hit `[FATAL] Call to invalid or unregistered function at guest address 0x82BDE238` (vtable method at `0x820C4678` inside gap `0x82BDE208..0x82BDE310`).
+  - `tools/pointer_scan.py` on `app/generated` gaps identified **`74` data-pointer targets in unclaimed gaps** (including `0x82BDE238` and `0x82572280`); `tools/pointer_fixpoint.py` should resolve all vtable/callback gaps in Phase 2B-2.
+- **XDK `2.0.20500` `D3D9LTCG` Function Matching (`W:\temp\phase2b_d3d_match.txt` vs TEW `2.0.21256`):**
+  - `GuestGetCurrentThreadId`: `0x8221EA98` (`816D0100 806B014C 4E800020`).
+  - `VdGlobalDevice` pointer load in `sub_8223D700` (`CDevice_Initialize`): `0x8200068C` (title process) / `0x82000688` (non-title); `CriticalSection0/1` at `+15220` / `+15248`.
+  - Core D3D matches (`0.80..1.00`): `CDevice_Initialize` `0x8223D700` (`0.93`), `D3DDevice_Swap` `0x8223B328` (`0.89`), `D3DDevice_DrawIndexedVertices` `0x8221A5E0` (`0.97`), `D3DDevice_DrawVertices` `0x82218F00` (`0.80`), `D3DDevice_Resolve` `0x822175D0` (`0.82`), `D3D_ClearF` `0x8221DC88` (`0.99`), `CDevice_KickOff` `0x8220D480` (`1.00`), `BlockOnFence` `0x822086E0` (`1.00`), plus `24` state/shader/resource helpers at `0.86..1.00`.
