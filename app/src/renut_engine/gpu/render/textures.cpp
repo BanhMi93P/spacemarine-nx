@@ -31,9 +31,14 @@
 #include <functional>
 #include "renut_engine/gpu/render/draw.h"
 #include "renut_engine/gpu/render/graphics_options.h"
+#include "renut_engine/gpu/render/untile_row.h"
 #include "renut_engine/gpu/sm_graphics_options.h"
 #include "renut_engine/gpu/backend/video.h"
 #include "renut_engine/gpu/backend/video_internal.h"
+
+REXCVAR_DEFINE_BOOL(mw3_untile_fused, true, "Renut",
+                    "Port 530: untile and byteswap compatible 2D tiled texture uploads in one pass (NEON on Switch).")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 namespace renut::gpu {
 
@@ -454,6 +459,15 @@ void ReadLevel(const TextureFormatInfo &info, const TextureFetch &fetch, const L
   const u32 endian = fetch.Endian();
   const bool is_3d = fetch.Dimension() == TextureDimension::Tex3D;
   const uint32_t run = is_3d ? 1 : TiledRunBlocks(bpb_log2);
+
+  static const bool fused_on = REXCVAR_GET(mw3_untile_fused);
+  if (fused_on && fetch.Tiled() && !is_3d && depth == 1 && src.z_offset == 0 &&
+      info.conversion == TexelConversion::Copy && hbpb == gbpb && UntileRowFits(gbpb, endian, src.x_blocks)) {
+    for (uint32_t y = 0; y < blocks_h; ++y)
+      UntileSwapRow2D(src.base, src.pitch_blocks, src.x_blocks, y + src.y_blocks, gbpb, bpb_log2, endian, blocks_w,
+                      dst + size_t(y) * dst_row_pitch);
+    return;
+  }
 
   // Port 164 (from fnxf_xiii, its note of 2026-11-06): blocks kept as they are are gathered straight into the
   // staging row and swapped there (no row buffer, no second copy); the others through a per-thread row buffer (no

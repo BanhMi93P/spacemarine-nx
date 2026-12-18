@@ -304,6 +304,22 @@ REXCVAR_DEFINE_BOOL(banjo_deko3d_uam_wide_rows, true, "Banjo/Enhancements",
                     "vertex shaders memory-bound. Same words, same pixels. Aligned by construction: the fetch data's "
                     "storage binding starts on 256 bytes (render/draw.cpp) and a row is element n of 16 bytes. Off: the "
                     "32-bit loads, with a DKSH cache of its own (deko3d_shaders_f447.bin)");
+REXCVAR_DEFINE_BOOL(banjo_deko3d_uam_select_arms, true, "Banjo/Enhancements",
+                    "deko3d (uam patch 11): exact SelectArms pass; off sets flag 33554432.");
+REXCVAR_DEFINE_BOOL(banjo_deko3d_uam_const_selects, true, "Banjo/Enhancements",
+                    "deko3d (uam patch 11): exact constant select folding; off sets flag 67108864.");
+REXCVAR_DEFINE_BOOL(banjo_deko3d_uam_early_discards, true, "Banjo/Enhancements",
+                    "deko3d (uam patch 11): hoist predicated discard after predicate; off sets flag 134217728.");
+REXCVAR_DEFINE_BOOL(banjo_deko3d_uam_dual_issue_pass, true, "Banjo/Enhancements",
+                    "deko3d (uam patch 13): skip unused GM107 PostRADualIssue reorder on false; true runs PostRADualIssue as before.");
+REXCVAR_DEFINE_BOOL(renut_deko3d_uam_mul_zero_wins, true, "Banjo/Enhancements",
+                    "deko3d (uam patch 14): SM3 0 * x = 0 semantics via Maxwell FMZ (dnz); false uses IEEE NaN multiply (flag 536870912).");
+REXCVAR_DEFINE_BOOL(pgr3_deko3d_uam_fetch_folds, true, "Banjo/Enhancements",
+                    "deko3d (uam patch 16): exact vertex fetch offset/conversion folds; off sets flags 1073741824 | 2147483648.");
+REXCVAR_DEFINE_BOOL(pgr3_deko3d_uam_schedule, true, "Banjo/Enhancements",
+                    "deko3d (uam patch 18): exact GM107 post-RA instruction latency scheduling; off sets flag 16777216.");
+REXCVAR_DEFINE_BOOL(renut_deko3d_uam_dfdy_exact, true, "Banjo/Enhancements",
+                    "deko3d (uam patch 17): hardware dFdy without zero STATE_FB_WPOS_Y_TRANSFORM sign multiply; off sets flags2 |= 1.");
 REXCVAR_DEFINE_BOOL(banjo_renut_diag_null_ps, false, "Banjo/Diagnostics",
                     "Diagnostic (2026-10-20): the fur family's pixel shaders (tools/nullps_shaders.txt) discard at once, so the GPU profile shows their draws' vertex and rasterisation cost alone. The fur vanishes: a measurement, not a picture (configs/banjo_renut_diag_fur_vertex_only.toml)");
 // renut-ultimate (2026-11-12, port 118, the user's choice): on by default in the base. It acts only in a game whose
@@ -368,6 +384,8 @@ REXCVAR_DEFINE_INT32(banjo_renut_upscale_filter, 0, "Banjo/Enhancements",
 REXCVAR_DEFINE_BOOL(renut_mako_fast, true, "Banjo/Enhancements",
                     "MAKO Scaler fast form: reconstructs the middle tap from the loaded 2x2 texels and falls back "
                     "to bilinear in flat regions (renut_mako_flat).");
+REXCVAR_DEFINE_BOOL(renut_mako_fp16, true, "Banjo/Enhancements",
+                    "MAKO Scaler FP16 half-precision pass on deko3d using uam patch 19 TEXS.F16.");
 
 REXCVAR_DEFINE_DOUBLE(renut_mako_sharpness, 0.8, "Banjo/Enhancements",
                       "MAKO Scaler sharpening strength, 0.0 to 1.0 (0.8 default).")
@@ -1927,7 +1945,27 @@ unsigned Deko3DUamFlags() {
   // sink; a shader still above 56 registers compiled again with the costlier ones: DekoCompiler::TryRescue).
   if (REXCVAR_GET(banjo_deko3d_uam_pressure))
     flags |= 2048u | 8192u | 65536u;
+  if (!REXCVAR_GET(banjo_deko3d_uam_select_arms))
+    flags |= 33554432u;
+  if (!REXCVAR_GET(banjo_deko3d_uam_const_selects))
+    flags |= 67108864u;
+  if (!REXCVAR_GET(banjo_deko3d_uam_early_discards))
+    flags |= 134217728u;
+  if (!REXCVAR_GET(banjo_deko3d_uam_dual_issue_pass))
+    flags |= 268435456u;
+  if (!REXCVAR_GET(renut_deko3d_uam_mul_zero_wins))
+    flags |= 536870912u;
+  if (!REXCVAR_GET(pgr3_deko3d_uam_fetch_folds))
+    flags |= 1073741824u | 2147483648u;
+  if (!REXCVAR_GET(pgr3_deko3d_uam_schedule))
+    flags |= 16777216u;
   return flags;
+}
+unsigned Deko3DUamFlags2() {
+  unsigned flags2 = 0u;
+  if (!REXCVAR_GET(renut_deko3d_uam_dfdy_exact))
+    flags2 |= 1u;
+  return flags2;
 }
 // banjo-nx (2026-10-27): the background threads' core: the system core when the process has it
 // (banjo_system_core_compiles), else banjo_background_compile_core.
@@ -2004,6 +2042,7 @@ int32_t RenderHeightDocked() { return REXCVAR_GET(banjo_renut_render_height_dock
 int32_t DisplayHeightDocked() { return REXCVAR_GET(banjo_renut_display_height_docked); }
 int UpscaleFilter() { return REXCVAR_GET(banjo_renut_upscale_filter); }
 bool MakoFast() { return REXCVAR_GET(renut_mako_fast); }
+bool MakoFp16On() { return REXCVAR_GET(renut_mako_fp16); }
 float MakoSharpness() { return float(std::clamp(REXCVAR_GET(renut_mako_sharpness), 0.0, 1.0)); }
 float MakoFlat() { return float(std::clamp(REXCVAR_GET(renut_mako_flat), 0.0, 1.0)); }
 float FsrSharpnessStops() { return float(std::clamp(REXCVAR_GET(renut_fsr_sharpness), 0.0, 2.0)); }

@@ -217,6 +217,7 @@ set(RENUT_SOURCES
     src/main.cpp
     src/build_stamp.cpp  # port 193: the build stamp, the first line of every log (cmake/build_stamp.cmake)
     src/spacemarine_keys.cpp
+    src/sm_input_remap.cpp
     src/sm_startup_overlay.cpp
     "${SM_EMBEDDED_ASSETS_H}"
     "${SM_EMBEDDED_ASSETS_CPP}"

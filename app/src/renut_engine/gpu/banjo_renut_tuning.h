@@ -397,8 +397,9 @@ void CountChainReuse(int what, bool reused);
 // banjo-nx (2026-10-26): many answers at once ([what][0] draws, [what][1] reused), from the render thread's own counts.
 void CountChainReuseN(const uint64_t counts[5][2]);
 // uam's banjo flags (banjo_deko3d_uam_prmt, banjo_deko3d_uam_gvn, banjo_deko3d_uam_uniform_branches,
-// banjo_deko3d_uam_wide_rows); 1471 by default.
+// banjo_deko3d_uam_wide_rows); 1471 by default + uam patches 9-19 opt-outs.
 unsigned Deko3DUamFlags();
+unsigned Deko3DUamFlags2();
 // banjo_background_compile_core / banjo_deko3d_compile_priority (2026-10-18): the uam thread's core and priority.
 int Deko3DCompileCore();
 // sasrt-nx (2026-11-22, sasrt_compile_threads_core -1): what places the uam thread (every core of the process), or null
@@ -418,6 +419,7 @@ int32_t RenderHeightDocked();
 int32_t DisplayHeightDocked();
 int UpscaleFilter();
 bool MakoFast();
+bool MakoFp16On();
 float MakoSharpness();
 float MakoFlat();
 float FsrSharpnessStops();

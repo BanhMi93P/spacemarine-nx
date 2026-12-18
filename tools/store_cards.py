@@ -159,7 +159,7 @@ def stack_ea(lines, k):
 STACK_DERIVED = os.environ.get('SASRT_CARDS_STACK_DERIVED', '1') != '0'
 REG_USE = re.compile(r'(?<![\w.])((?:ctx\.)?(?:l{1,2}_)?r\d+)\.(?:u32|s32|u64|s64)\b')
 STRAIGHT_END = re.compile(r'^loc_|\(ctx, base|REX_CALL|REX_LOOP_|REX_LR_|[{}]')
-R1_PLUS = re.compile(r'\s*(?:ctx\.)?(?:l{1,2}_)?r1\.(?:s64|u64|u32|s32) \+ -?\d+\s*')
+R1_PLUS = re.compile(r'\s*(?:ctx\.)?(?:l{1,2}_)?r1\.(?:s64|u64|u32|s32)(?:\s*\+\s*-?\d+)?\s*')
 
 
 def derived_from_r1(lines, j, expr):
@@ -187,7 +187,7 @@ def stack_arg(arg, lines, k):
     arg = arg.strip()
     if arg == 'ea' or arg.startswith('ea ') or arg.startswith('(ea'):
         return stack_ea(lines, k)
-    return bool(R1.search(arg))
+    return bool(R1.search(arg)) or (STACK_DERIVED and derived_from_r1(lines, k, arg))
 
 
 def apply_line(lines, k, counts):

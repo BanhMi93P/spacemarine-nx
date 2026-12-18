@@ -163,6 +163,10 @@ inline void BuildGameMenuRows(std::vector<blur::GameMenuDialog::Setting>& settin
           "Decompresses depth targets only right before they are read (* restart).", true);
   add_row("XMA Lock-Free", "audio_xma_kick_without_lock", true, on_off(), 0,
           "Lock-free XMA kicks to reduce audio thread contention (* restart).", true);
+  add_row("Gameplay Controls", "sm_remap_gameplay_buttons", true,
+          {{"Switch Combat", "true", "true"}, {"Xbox Combat", "false", "false"}}, 0,
+          "Y=Strike, X=Stun, A=Use/Execute, B=Evade/Jump Pack; keeps Switch A=Confirm/B=Back in menus (* restart).",
+          true);
   add_row("Log Level", "log_level", true,
           {{"Info", "info", "\"info\""}, {"Warn", "warn", "\"warn\""}}, 0,
           "Info writes telemetry logs (async); Warn reduces SD card log volume (* restart).", true);

@@ -196,6 +196,50 @@ bool AnyDrawHookActive() {
   return g_any_draw_hook.load(std::memory_order_relaxed);
 }
 
+bool DrawNeedsFullPath(uint64_t ps_hash, bool is_depth_only) {
+  if (g_dirty.load(std::memory_order_acquire))
+    UpdateFromCvars(g_state);
+  if (is_depth_only) {
+    return g_state.world_shadow_res == ResMode::Off || g_state.local_shadow_res == ResMode::Off ||
+           g_state.shadow_casters != CasterMode::All;
+  }
+  if (g_state.mesh_lod != QualityMode::High)
+    return true;
+  if (!ps_hash)
+    return false;
+  if (g_state.shadow_quality != QualityMode::High && RemapShadowPs(ps_hash) != 0)
+    return true;
+  if (!g_state.ssao && (ps_hash == 0xE26F0CF4818FF658ull || ps_hash == 0xC60534C420A4D1C2ull))
+    return true;
+  if (g_state.bloom != TriMode::Full &&
+      ((g_state.bloom == TriMode::Off && ps_hash == 0xDB2D817C82435030ull) ||
+       ps_hash == 0xC86C4F4AEFFAFE93ull))
+    return true;
+  if (!g_state.distortion && (ps_hash == 0x180F99C722E5F52Eull || ps_hash == 0x44AA72156F4F48F9ull))
+    return true;
+  if (!g_state.dof && (ps_hash == 0xB5272682D2A341A1ull || ps_hash == 0x07CA30BE60C0C277ull))
+    return true;
+  if (g_state.motion_blur != TriMode::Full &&
+      (ps_hash == 0x3F9DB6EEF26E2AC9ull || ps_hash == 0x59CC2FE64E75439Full ||
+       (g_state.motion_blur == TriMode::Off && ps_hash == 0xD0D37E64933EE61Aull)))
+    return true;
+  if (!g_state.skin_blur && ps_hash == 0xABE2F0851FA6C6CCull)
+    return true;
+  if (!g_state.wocc_blur && ps_hash == 0xC9D7E4ADFC44718Cull)
+    return true;
+  if (!g_state.decals && IsDecalPs(ps_hash))
+    return true;
+  if (g_state.particles != TriMode::Full) {
+    if (ps_hash == 0x11788828785E3FE7ull || ps_hash == 0xE64C6CDD1B0FA87Aull ||
+        ps_hash == 0x0AD63664D2257D76ull)
+      return true;
+    if (g_state.particles == TriMode::Off &&
+        (ps_hash == 0x52037CD7E0123E4Eull || ps_hash == 0x21C3C6A21F916AEDull))
+      return true;
+  }
+  return false;
+}
+
 bool HalfTextureMipsOn() {
   static const bool half = (REXCVAR_GET(sm_texture_quality) == "Half");
   return half;

@@ -323,7 +323,7 @@ const PackageEntry *Find(InstalledPackage &p, uint64_t hash) {
 // uam 1.1.0 with SwitchWakerHD's 8 patches and banjo-nx's passes (bnx3, 2026-10-18: with the value numbering).
 // banjo-nx (2026-10-20): bnx4 with uam banjo flag 1024 (the 128-bit bone rows) in the default flags: a cache
 // compiled before is another compiler's.
-constexpr char kCacheTag[16] = "uam110-sw8-bnx4";
+constexpr char kCacheTag[16] = "uam110-sw8-bnx7";
 
 constexpr uint32_t kDkshMagic = 0x48534B44u;  // "DKSH", the first word of every record's data
 
@@ -626,6 +626,7 @@ void InstallShaderCache() {
   options.stripRestart = Deko3DStripRestartOn();
   options.vsOutputs = Deko3DVsOutputsOn();
   options.uamFlags = Deko3DUamFlags();
+  options.uamFlags2 = Deko3DUamFlags2();
   options.logMisses = REXCVAR_GET(banjo_deko3d_log_misses);  // banjo-nx (2026-11-20)
   options.mergeBarriers = Deko3DBarrierMergeOn();  // banjo-nx (2026-10-19, GPU)
   options.leanBarriers = Deko3DBarrierLeanOn();

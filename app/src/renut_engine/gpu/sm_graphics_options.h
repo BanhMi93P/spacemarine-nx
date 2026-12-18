@@ -24,6 +24,10 @@ bool Latch();
 // When false, FastDrawLocked and DrawStateLocked execute zero extra work.
 bool AnyDrawHookActive();
 
+// Returns true ONLY for the specific depth-only / post-process / shader-remap draws
+// affected by active toggles, allowing all other draws to stay in FastDrawLocked.
+bool DrawNeedsFullPath(uint64_t ps_hash, bool is_depth_only);
+
 // Latched at startup (true when sm_texture_quality == "Half").
 bool HalfTextureMipsOn();
 

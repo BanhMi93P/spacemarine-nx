@@ -1067,6 +1067,173 @@ def _unparen(e):
     return e
 
 
+def pass_dowhile2(text):
+    """pass dowhile leaves a `do { ... } while(false)` whose exits break from inside a nested if: the bound vertex
+    fetches' format decode (`if (signed) { if (int) { x = ...; break; } ...; break; }`), which uam compiles as a loop
+    (PBK, BRK) and whose conditions, constants of the variant once the fetch's type word is (920-923, 980-984), it folds
+    only after its loop structure is fixed: the branches stay (vs_CAFD4C85's 101 a vertex). An exit `if (c) { ...; break; }`
+    whose body breaks again inside is made if / else recursively: its body as a do's body (its own nested exits nested in
+    turn), the rest of ours in the else. The same statements run on each path in the same order. Exact."""
+    def convert(body):
+        stmts = _statements(body)
+        if stmts is None:
+            return None
+        pieces = []
+        for idx, (a, b) in enumerate(stmts):
+            st = body[a:b]
+            ls = body.rfind('\n', 0, a) + 1
+            ind = body[ls:a] if not body[ls:a].strip() else ''
+            last = idx == len(stmts) - 1
+            if st.strip() == 'break;':
+                if not last:
+                    return None
+                pieces.append(('end', None))
+                continue
+            if st.startswith('if'):
+                p0 = st.index('(')
+                p1 = matching(st, p0, '(', ')')
+                k = st.index('{', p1)
+                e = matching(st, k, '{', '}')
+                inner = st[k + 1:e]
+                rest = st[e + 1:].strip()
+                istmts = _statements(inner)
+                if istmts and inner[istmts[-1][0]:istmts[-1][1]].strip() == 'break;' and not rest:
+                    head = inner[:istmts[-1][0]]
+                    if _breaks_outside_loops(head):
+                        sub = convert(inner)
+                        if sub is None:
+                            return None
+                        head = '\n' + sub
+                    pieces.append(('exit', (ind, st[:p1 + 1], head)))
+                    continue
+            if _breaks_outside_loops(st):
+                return None
+            pieces.append(('stmt', ind + st))
+        if any(k == 'end' for k, _ in pieces[:-1]):
+            return None
+        out = ''
+        for kind, val in reversed(pieces):
+            if kind == 'end':
+                continue
+            if kind == 'stmt':
+                out = val + '\n' + out
+            else:
+                ind, cond, head = val
+                out = f'{ind}{cond}\n{ind}{{{head.rstrip()}\n{ind}}}\n{ind}else\n{ind}{{\n{out}{ind}}}\n'
+        return out
+
+    def body(b):
+        pos = 0
+        while True:
+            m = DO_RE.search(b, pos)
+            if not m:
+                return b
+            open_i = b.index('{', m.end() - 1)
+            close_i = matching(b, open_i, '{', '}')
+            if close_i < 0:
+                return b
+            wm = re.match(r'\s*while\s*\(\s*false\s*\)\s*;', b[close_i + 1:])
+            if not wm:
+                pos = m.end()
+                continue
+            inner = b[open_i + 1:close_i]
+            if re.search(r'\bcontinue\b', inner):
+                pos = m.end()
+                continue
+            new = convert(inner)
+            if new is None:
+                pos = m.end()
+                continue
+            ind = m.group(1)
+            b = b[:m.start()] + f'\n{ind}{{\n' + new + f'{ind}}}' + b[close_i + 1 + wm.end():]
+            pos = m.start()
+    return map_main(text, body)
+
+
+_SW_RE = re.compile(r'\n([ \t]*)switch \((_\d+)\)\n\1\{')
+
+
+def pass_switchif(text):
+    """A `switch (v)` whose every case is a block ending in its only break (no fall-through: the bound vertex fetches'
+    format decode) as `if (v == a || v == b) {...} else if ... else {default}`. Mesa lowers a switch to a loop with a
+    fall-through flag, which uam keeps whole even when v is a constant of the variant (the fetch's type word, 920-923,
+    980-984): its compares fold to `set neu 0 0` and the branches on them stay (vs_CAFD4C85's ~100 a vertex). An if on a
+    constant goes in Mesa's own folding. v is read once either way (a variable); the same case runs. Exact."""
+    def convert_switch(b, m):
+        ind, var = m.group(1), m.group(2)
+        open_i = b.index('{', m.end() - 1)
+        close_i = matching(b, open_i, '{', '}')
+        if close_i < 0:
+            return None
+        inner = b[open_i + 1:close_i]
+        pos = 0
+        cases = []  # ([labels], body or None for default)
+        labels = []
+        is_default = False
+        while True:
+            mm = re.match(r'\s*(case (\d+)u?:|default:)', inner[pos:])
+            if not mm:
+                break
+            if mm.group(1) == 'default:':
+                is_default = True
+            else:
+                labels.append(mm.group(2) + 'u')
+            pos += mm.end()
+            nm = re.match(r'\s*\{', inner[pos:])
+            if not nm:
+                continue  # several labels for one block
+            k = pos + nm.end() - 1
+            e = matching(inner, k, '{', '}')
+            if e < 0:
+                return None
+            blk = inner[k + 1:e]
+            st = _statements(blk)
+            if not st or blk[st[-1][0]:st[-1][1]].strip() != 'break;':
+                return None
+            head = blk[:st[-1][0]]
+            if _breaks_outside_loops(head):
+                return None
+            cases.append((labels, is_default, head))
+            labels, is_default = [], False
+            pos = e + 1
+        if inner[pos:].strip() or labels or not cases:
+            return None
+        out = ''
+        default = [c for c in cases if c[1]]
+        plain = [c for c in cases if not c[1]]
+        if len(default) > 1:
+            return None
+        for n, (labs, _, head) in enumerate(plain):
+            if not labs:
+                return None
+            cond = ' || '.join(f'{var} == {lab}' for lab in labs)
+            kw = 'if' if n == 0 else 'else if'
+            out += f'{ind}{kw} ({cond})\n{ind}{{{head.rstrip()}\n{ind}}}\n'
+        if default:
+            labs, _, head = default[0]
+            extra = ' || '.join(f'{var} == {lab}' for lab in labs)
+            if plain:
+                out += f'{ind}else\n{ind}{{{head.rstrip()}\n{ind}}}\n'
+            else:
+                out += f'{ind}{{{head.rstrip()}\n{ind}}}\n'
+        return b[:m.start()] + '\n' + out.rstrip('\n') + b[close_i + 1:]
+
+    def body(b):
+        pos = 0
+        while True:
+            m = _SW_RE.search(b, pos)
+            if not m:
+                return b
+            new = convert_switch(b, m)
+            if new is None:
+                pos = m.end()
+                continue
+            b = new
+            pos = m.start()
+    return map_main(text, body)
+
+
+
 def pass_selsame(text):
     """Renut's lights select each term on the light's flag twice: `dk_sel(c, (dk_sel(c, exp2(a), b)), d)`. With the same
     condition text, the inner select's other value can never be chosen: `dk_sel(c, x, d)` (and `dk_sel(c, a, dk_sel(c, x,
@@ -2149,6 +2316,135 @@ def _gs_analyse(text):
                                  assigns=assigns, block_guards=block_guards)
 
 
+_SA_TYPES = r'(?:float|vec[234]|int|ivec[234]|uint|uvec[234]|bool|bvec[234])'
+_SA_DEF = re.compile(r'^(\s*)(' + _SA_TYPES + r') (_\d+) = (.*);$')
+_SA_ATOM = re.compile(r'(?:(_\d+)(?:\.[xyzw]{1,4})?|-?\d+\.\d+(?:e[-+]?\d+)?|-?\d+u?|true|false|'
+                      r'(?:vec[234]|uvec[234]|ivec[234])\((?:-?\d+\.\d+(?:e[-+]?\d+)?|-?\d+u?)(?:, (?:-?\d+\.\d+(?:e[-+]?\d+)?|-?\d+u?))*\))')
+
+
+def pass_selarm(text):
+    """The translator's predicated Xenos instructions are selects on the predicate, each keeping the register's old value
+    where it does not hold: the world shader's specular is ten of them in a row on one condition (`a1 = sel(c, f(a0),
+    a0); a2 = sel(c, g(a1), a1)`: 20 selects a pixel). Where a value V = sel(c, A, B) (A and B plain variables or
+    constants, every name in them assigned once) is read inside the true arm of another select on the same condition,
+    it is A there, and inside the false arm B: `a2 = sel(c, g(a1), a0)`. guardsel (after it) then sees a1 read only
+    where c holds and drops its select: one select is left at the chain's end. Exact: each pixel reads the value it
+    read before."""
+    span = main_span(text)
+    if not span:
+        return text
+    a, b = span
+    body = text[a:b]
+    if re.search(r'\b(for|while)\b', body):
+        return text
+    lines = body.split('\n')
+    booleans = set(re.findall(r'\b(?:bool|bvec[234]) (_\d+)\b', text))
+    writes = {}
+    for i, ln in enumerate(lines):
+        for m in re.finditer(r'(?<![\w.])(_\d+)(?:\.[xyzw]+)?\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)', ln):
+            writes.setdefault(m.group(1), []).append(i)
+    depth_of = []
+    d = 0
+    for ln in lines:
+        s = ln.strip()
+        if s == '}':
+            d -= 1
+        depth_of.append(d)
+        if s == '{':
+            d += 1
+    top = {}
+    for i, ln in enumerate(lines):
+        m = _SA_DEF.match(ln)
+        if m and depth_of[i] == 0:
+            top[m.group(3)] = i
+    alias = {}
+    for v, idx in writes.items():
+        if len(idx) == 1:
+            m = (re.match(r'^\s*bvec[234] ' + v + r' = bvec[234]\((_\d+)\);$', lines[idx[0]]) or
+                 re.match(r'^\s*bool ' + v + r' = (_\d+)(?: && \1)?;$', lines[idx[0]]))
+            if m:
+                alias[v] = m.group(1)
+
+    def norm(c):
+        c = _unparen(c)
+        while c in alias:
+            c = alias[c]
+        return c
+
+    def once(v):
+        return len(writes.get(v, [])) == 1
+
+    def atom_ok(e, line_i):
+        e = _unparen(e)
+        if not _SA_ATOM.fullmatch(e):
+            return None
+        for n in re.findall(r'(?<![\w.])(_\d+)', e):
+            if not once(n) or n not in top or top[n] >= line_i:
+                return None
+        return e
+
+    count = 0
+    changed = True
+    while changed:
+        changed = False
+        defs = {}
+        for i, ln in enumerate(lines):
+            m = _SA_DEF.match(ln)
+            if not m or not once(m.group(3)) or depth_of[i] != 0:
+                continue
+            expr = _unparen(m.group(4))
+            sels = _gs_selects(expr, booleans)
+            if len(sels) < 1:
+                continue
+            cond, ts, fs, (cs, ce) = sels[0]
+            if cs != 0 or ce != len(expr):
+                continue
+            c = norm(cond)
+            if not re.fullmatch(r'_\d+', c) or not once(c):
+                continue
+            ta, fa = atom_ok(expr[ts[0]:ts[1]], i), atom_ok(expr[fs[0]:fs[1]], i)
+            if ta is None and fa is None:
+                continue
+            defs[m.group(3)] = (c, ta, fa, i)
+        if not defs:
+            break
+        for i in range(len(lines)):
+            ln = lines[i]
+            guard = 0
+            while guard < 64:
+                guard += 1
+                done = False
+                for cond, ts, fs, (cs, ce) in sorted(_gs_selects(ln, booleans), key=lambda s: -s[3][0]):
+                    c = norm(cond)
+                    for (s0, s1), arm in ((ts, 1), (fs, 2)):
+                        seg = ln[s0:s1]
+                        for v, (vc, ta, fa, di) in defs.items():
+                            if vc != c or di >= i:
+                                continue
+                            rep = ta if arm == 1 else fa
+                            if rep is None:
+                                continue
+                            new = re.sub(r'(?<![\w.])' + v + r'(?![\w])', '(' + rep + ')', seg)
+                            if new != seg:
+                                ln = ln[:s0] + new + ln[s1:]
+                                count += 1
+                                done = True
+                                break
+                        if done:
+                            break
+                    if done:
+                        break
+                if not done:
+                    break
+            if ln != lines[i]:
+                lines[i] = ln
+                changed = True
+    if not count:
+        return text
+    return text[:a] + '\n'.join(lines) + text[b:]
+
+
+
 def pass_guardsel(text):
     """A value read only where a condition c holds (inside the chosen arm of selects on c, directly or through the
     values it feeds) never shows what a select on c inside its own definition gives when c does not hold: that select
@@ -3166,6 +3462,366 @@ def pass_clamp7e3(text):
     return insert_globals(insert_before_main(text, CLAMP7E3_FN), CLAMP7E3_DECL)
 
 
+_PWL_BLOCK_RE = re.compile(
+    r'float (_\d+) = clamp\((_\d+(?:\.[xyzw])?), 0\.0, 1\.0\);\s*'
+    r'bool (_\d+) = \1 >= 0\.3764705955982208251953125;\s*'
+    r'bool (_\d+) = \1 >= 0\.752941191196441650390625;\s*'
+    r'bool (_\d+) = \1 >= 0\.2509804069995880126953125;\s*'
+    r'float (_\d+) = dk_sel\(\3, \(dk_sel\(\4, 0\.0078125, 0\.00390625\)\), \(dk_sel\(\5, 0\.001953125, 0\.0009765625\)\)\);\s*'
+    r'float (_\d+) = \(\(\1 \* 261120\.0\) \* \6\) \+ \(dk_sel\(\3, \(dk_sel\(\4, \(-1024\.0\), \(-256\.0\)\)\), \(dk_sel\(\5, \(-64\.0\), 0\.0\)\)\)\);'
+)
+
+PWL_EXACT = os.environ.get('RENUT_GLSL_PWL_EXACT', '1') != '0'
+_PWL_DEC_EXACT_FN = (
+    'float dk_pwl_dec_exact(float v)\n'
+    '{\n'
+    '    float x = clamp(v, 0.0, 1.0);\n'
+    '    float x255 = x * 255.0;\n'
+    '    float t = max(max(x255, fma(x255, 2.0, -64.0)), max(fma(x255, 4.0, -256.0), fma(x255, 8.0, -1024.0)));\n'
+    '    float tr = dk_sel(t >= 512.0, trunc(t * 0.0078125), dk_sel(t >= 256.0, 1.0, 0.0));\n'
+    '    return (t + tr) * 0.000977517105638980865478515625;\n'
+    '}\n\n'
+)
+_PWL_ENC_EXACT_FN = (
+    'vec3 dk_pwl_enc_exact(vec3 v)\n'
+    '{\n'
+    '    vec3 t = clamp(v, vec3(0.0), vec3(1.0)) * 1024.0;\n'
+    '    vec3 r = min(min(t, fma(t, vec3(0.5), vec3(32.0))), min(fma(t, vec3(0.25), vec3(64.0)), '
+    'fma(t, vec3(0.125), vec3(128.0))));\n'
+    '    return r * vec3(0.0039215688593685626983642578125);\n'
+    '}\n\n'
+)
+_PWL_ENC_RE = re.compile(
+    r'vec3 (_\d+) = clamp\(([^;]+), vec3\(0\.0\), vec3\(1\.0\)\) \* 1024\.0;\s*'
+    r'vec3 (_\d+) = mix\(mix\(mix\(\1, \(\1 \+ vec3\(64\.0\)\) \* vec3\(0\.5\), greaterThanEqual\(\1, vec3\(64\.0\)\)\), '
+    r'\(\1 \+ vec3\(256\.0\)\) \* vec3\(0\.25\), greaterThanEqual\(\1, vec3\(128\.0\)\)\), '
+    r'\(\1 \+ vec3\(1024\.0\)\) \* vec3\(0\.125\), greaterThanEqual\(\1, vec3\(512\.0\)\)\) \* '
+    r'vec3\(0\.0039215688593685626983642578125\);'
+)
+
+
+def _only_in(text, name, times):
+    """True when the temporary `name` occurs exactly `times` times in the whole shader (all inside the block replaced)."""
+    return len(re.findall(r'\b' + re.escape(name) + r'\b', text)) == times
+
+
+def pass_pwl_exact(text):
+    """Bit-exact branchless PWL gamma decode (the texture-fetch block of renutPWLGammaToLinear) and encode, in place of the
+    blocks' nested selects. A block is replaced only when every temporary it defines is used inside it and nowhere else
+    (a clamp or compare another statement reads would be left undefined). RENUT_GLSL_PWL_EXACT=0: the shader as it was."""
+    if not PWL_EXACT:
+        return text
+    dec_done = enc_done = False
+    original = text
+    if '261120.0' in text and 'dk_pwl_dec_exact' not in text and 'dk_pwl_srgb' not in text:
+        for m in list(_PWL_BLOCK_RE.finditer(text)):
+            v_clamp, v_in, v_b3, v_b4, v_b5, v_s, v_t = m.group(1), m.group(2), m.group(3), m.group(4), m.group(5), m.group(6), m.group(7)
+            use_pat = f'(({v_t} + trunc({v_t} * {v_s})) * 0.000977517105638980865478515625)'
+            if use_pat not in text:
+                continue
+            # the clamp: decl + three compares + the offset line's product = 5; each bool: decl + scale + offset = 3
+            if not (_only_in(text, v_clamp, 5) and _only_in(text, v_b3, 3) and _only_in(text, v_b4, 3) and
+                    _only_in(text, v_b5, 3) and _only_in(text, v_s, 3) and _only_in(text, v_t, 3)):
+                continue
+            text = text.replace(m.group(0), f'float {v_t} = dk_pwl_dec_exact({v_in});', 1)
+            text = text.replace(use_pat, v_t, 1)
+            dec_done = True
+    if ('greaterThanEqual(' in text and '0.0039215688593685626983642578125' in text and 'dk_pwl_enc_exact' not in text):
+        snapshot = text
+
+        def _enc_sub(m):
+            nonlocal enc_done
+            v_tmp, v_in, v_out = m.group(1), m.group(2), m.group(3)
+            if not _only_in(snapshot, v_tmp, 8):
+                return m.group(0)
+            enc_done = True
+            return f'vec3 {v_out} = dk_pwl_enc_exact({v_in});'
+
+        text = _PWL_ENC_RE.sub(_enc_sub, text)
+    if not dec_done and not enc_done:
+        return original
+    helpers = (_PWL_DEC_EXACT_FN if dec_done else '') + (_PWL_ENC_EXACT_FN if enc_done else '')
+    with_fn = insert_before_main(text, helpers)
+    return with_fn if with_fn != text else original
+
+
+
+def pass_nan7e3(text):
+    """dk_clamp7e3 (constant 990: a target the game made 7e3) first turned NaN components to 0 (a compare and a select
+    each: 8 instructions in every 3D pixel shader of the scene), then clamped. On Maxwell the clamp alone gives the same
+    bits: FMNMX returns the operand that is not NaN (max(NaN, 0) = 0, then min(0, 31.875) = 0) and the alpha's
+    saturate (.SAT) flushes NaN to +0. Exact (checked on every console variant)."""
+    old = '    c = mix(c, vec4(0.0), isnan(c));\n'
+    if 'vec4 dk_clamp7e3(vec4 c)' not in text or old not in text:
+        return text
+    return text.replace(old, '    // pgr3 nan7e3: NaN -> 0 by the clamp itself (FMNMX / .SAT)\n', 1)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# pass: jumpsel (pgr3-nx, 2026-12-15)
+
+class _JumpTree:
+    """A jump counter's value as a decision tree: ('k', 23), ('b', atom, tree, tree) with atom the name of a bool."""
+
+    @staticmethod
+    def atoms(t, out=None):
+        out = [] if out is None else out
+        if t[0] == 'b':
+            if t[1] not in out:
+                out.append(t[1])
+            _JumpTree.atoms(t[2], out)
+            _JumpTree.atoms(t[3], out)
+        return out
+
+    @staticmethod
+    def value(t, env):
+        while t[0] == 'b':
+            t = t[2] if env[t[1]] else t[3]
+        return t[1]
+
+
+def _jump_expr(table, atoms):
+    """The shortest condition over 'atoms' (bool variables) that is true exactly where 'table' (a list over their 2^n
+    settings, atom k being bit k) is; None when none of the small forms is it."""
+    n = len(atoms)
+    if all(table):
+        return 'true'
+    if not any(table):
+        return 'false'
+    lit = []
+    for k in range(n):
+        v = [bool(i >> k & 1) for i in range(1 << n)]
+        lit += [(atoms[k], v), ('(!' + atoms[k] + ')', [not x for x in v])]
+    for e, v in lit:
+        if v == table:
+            return e
+    for a in range(len(lit)):
+        for c in range(a + 1, len(lit)):
+            for op, f in ((' && ', lambda x, y: x and y), (' || ', lambda x, y: x or y)):
+                if [f(x, y) for x, y in zip(lit[a][1], lit[c][1])] == table:
+                    return '(' + lit[a][0] + op + lit[c][0] + ')'
+    for a in range(len(lit)):
+        for c in range(a + 1, len(lit)):
+            for d in range(len(lit)):
+                for o1, f1 in ((' && ', lambda x, y: x and y), (' || ', lambda x, y: x or y)):
+                    for o2, f2 in ((' && ', lambda x, y: x and y), (' || ', lambda x, y: x or y)):
+                        if [f2(f1(x, y), z) for x, y, z in zip(lit[a][1], lit[c][1], lit[d][1])] == table:
+                            return '((' + lit[a][0] + o1 + lit[c][0] + ')' + o2 + lit[d][0] + ')'
+    return None
+
+
+def pass_jumpsel(text):
+    """XenosRecomp's forward jumps inside straight code: a counter (`uint pc = dk_sel(c, 27u, 23u)`), set by one jump,
+    looked at by the next blocks (`if (pc <= 23u)`, `bool b = pc <= 25u`, `dk_sel(b, 29u, pc) <= 27u`). Each test is a
+    condition over the jumps' own conditions: the counter takes known values only. Here every such condition becomes a
+    bool where the counter was set, and each test the shortest expression over those bools that has the same truth table;
+    the counter itself then has no reader. An if / else that only sets the counter goes; one that only chooses between
+    two plain vectors (names, components, numbers) becomes dk_sel by component. The conditions are pure, so one worked
+    out where it was not before changes nothing. Exact."""
+    num = r'(\d+)u'
+
+    def body(b):
+        if not re.search(r'<= \d+u\b', b) or 'dk_sel(' not in b:
+            return b
+        trees, bools = {}, {}  # counter: tree; bool: (table, atoms)
+        fresh = [0]
+
+        def strip(e):
+            e = e.strip()
+            while e.startswith('(') and matching(e, 0, '(', ')') == len(e) - 1:
+                e = e[1:-1].strip()
+            return e
+
+        def args(e):  # the three arguments of a whole dk_sel(...)
+            if not e.startswith('dk_sel(') or matching(e, 6, '(', ')') != len(e) - 1:
+                return None
+            out, depth, at = [], 0, 7
+            for i in range(7, len(e) - 1):
+                if e[i] in '([':
+                    depth += 1
+                elif e[i] in ')]':
+                    depth -= 1
+                elif e[i] == ',' and depth == 0:
+                    out.append(e[at:i])
+                    at = i + 1
+            out.append(e[at:len(e) - 1])
+            return [x.strip() for x in out] if len(out) == 3 else None
+
+        def cond_tree(c, yes, no):  # yes where the known bool c holds, else no
+            c = strip(c)
+            neg = False
+            while c.startswith('!'):
+                neg, c = not neg, strip(c[1:])
+            if c not in bools:
+                return None
+            table, atoms = bools[c]
+
+            def build(k, i):
+                if k == len(atoms):
+                    return yes if table[i] != neg else no
+                a, z = build(k + 1, i | 1 << k), build(k + 1, i)
+                return a if a == z else ('b', atoms[k], a, z)
+            return build(0, 0)
+
+        def new_atom(c, pre, ind):
+            name = f'dk_j{fresh[0]}'
+            fresh[0] += 1
+            pre.append(f'{ind}bool {name} = {c};')
+            bools[name] = ([False, True], [name])
+            return name
+
+        def tree_of(e, pre, ind):  # pre None: no new conditions
+            e = strip(e)
+            m = re.fullmatch(num, e)
+            if m:
+                return ('k', int(m.group(1)))
+            if e in trees:
+                return trees[e]
+            a = args(e)
+            if not a:
+                return None
+            yes, no = tree_of(a[1], pre, ind), tree_of(a[2], pre, ind)
+            if yes is None or no is None:
+                return None
+            t = cond_tree(a[0], yes, no)
+            if t is None and pre is not None:
+                t = cond_tree(new_atom(a[0], pre, ind), yes, no)
+            return t
+
+        def test(e):  # `X <= Nu`, `X == Nu`, `X != Nu` of a counter: (table, atoms)
+            m = re.fullmatch(r'(.*) (<=|==|!=|<|>|>=) ' + num, strip(e), re.S)
+            if not m:
+                return None
+            t = tree_of(m.group(1), None, '')
+            if t is None or t[0] == 'k':
+                return None
+            atoms, k, op = _JumpTree.atoms(t), int(m.group(3)), m.group(2)
+            if len(atoms) > 5:
+                return None
+            out = []
+            for i in range(1 << len(atoms)):
+                v = _JumpTree.value(t, {a: bool(i >> j & 1) for j, a in enumerate(atoms)})
+                out.append({'<=': v <= k, '==': v == k, '!=': v != k, '<': v < k, '>': v > k, '>=': v >= k}[op])
+            # the atoms it does not depend on
+            for j in range(len(atoms) - 1, -1, -1):
+                if all(out[i] == out[i ^ (1 << j)] for i in range(len(out))):
+                    out = [out[i] for i in range(len(out)) if not i >> j & 1]
+                    atoms = atoms[:j] + atoms[j + 1:]
+            return out, atoms
+
+        plain = re.compile(r'(?:_\d+(?:\.[xyzw]{1,4})?|-?\d+\.\d+(?:e[-+]?\d+)?|\(-\d+\.\d+\)|vec[234]\([^()]*(?:vec2\([^()]*\)\.[xyzw][^()]*)*\))')
+
+        def comps(e, n):  # a plain vector's components, as texts
+            e = strip(e)
+            if re.fullmatch(r'_\d+', e):
+                return [f'{e}.{c}' for c in 'xyzw'[:n]]
+            m = re.fullmatch(r'vec' + str(n) + r'\((.*)\)', e, re.S)
+            if not m or matching(e, 4, '(', ')') != len(e) - 1:
+                return None
+            parts, depth, at, inner = [], 0, 0, m.group(1)
+            for i, c in enumerate(inner + ','):
+                if c == '(':
+                    depth += 1
+                elif c == ')':
+                    depth -= 1
+                elif c == ',' and depth == 0:
+                    parts.append(inner[at:i].strip())
+                    at = i + 1
+            out = []
+            for q in parts:
+                mm = re.fullmatch(r'vec([234])\((-?\d+\.\d+)\)\.([xyzw])', q)
+                if mm:
+                    q = mm.group(2)
+                if not re.fullmatch(r'_\d+\.[xyzw]|-?\d+\.\d+(?:e[-+]?\d+)?|\(-\d+\.\d+\)', q):
+                    return None
+                out.append(q)
+            return out if len(out) == n else None
+
+        lines = b.split('\n')
+        out = []
+        i = 0
+        changed = False
+        while i < len(lines):
+            line = lines[i]
+            ind = line[:len(line) - len(line.lstrip())]
+            m = re.fullmatch(r'\s*uint (_\d+) = (.*);', line)
+            if m and 'dk_sel(' in m.group(2):
+                pre = []
+                t = tree_of(m.group(2), pre, ind)
+                if t is not None and t[0] == 'b':
+                    out += pre
+                    trees[m.group(1)] = t
+                    out.append(line)
+                    i += 1
+                    continue
+            # `uint V;` then an if / else that only sets it
+            m = re.fullmatch(r'\s*uint (_\d+);', line)
+            if m and i + 8 < len(lines) and re.fullmatch(r'\s*if \((.*)\)', lines[i + 1]):
+                c = re.fullmatch(r'\s*if \((.*)\)', lines[i + 1]).group(1)
+                v = m.group(1)
+                a1 = re.fullmatch(r'\s*' + v + r' = (.*);', lines[i + 3])
+                a2 = re.fullmatch(r'\s*' + v + r' = (.*);', lines[i + 7])
+                shape = [lines[i + k].strip() for k in (2, 4, 5, 6, 8)] == ['{', '}', 'else', '{', '}']
+                r = test(c) if shape and a1 and a2 else None
+                if r:
+                    e = _jump_expr(*r)
+                    pre = []
+                    save, count = dict(bools), fresh[0]
+                    t1, t2 = tree_of(a1.group(1), pre, ind), tree_of(a2.group(1), pre, ind)
+                    if e and t1 is not None and t2 is not None:
+                        key = f'dk_j{fresh[0]}'
+                        fresh[0] += 1
+                        bools[key] = r
+                        t = cond_tree(key, t1, t2)
+                        out += pre
+                        trees[v] = t
+                        out.append(f'{ind}uint {v} = dk_sel({e}, {a1.group(1)}, {a2.group(1)});')
+                        i += 9
+                        changed = True
+                        continue
+                    bools.clear()
+                    bools.update(save)
+                    fresh[0] = count
+            m = re.fullmatch(r'\s*bool (_\d+) = (.*);', line)
+            if m:
+                r = test(m.group(2))
+                if r:
+                    e = _jump_expr(*r)
+                    if e:
+                        bools[m.group(1)] = r
+                        out.append(f'{ind}bool {m.group(1)} = {e};')
+                        i += 1
+                        changed = True
+                        continue
+            m = re.fullmatch(r'(\s*if \()(.*)(\))', line)
+            if m:
+                r = test(m.group(2))
+                e = _jump_expr(*r) if r else None
+                if e:
+                    line = m.group(1) + e + m.group(3)
+                    changed = True
+            # `vecN V;` then an if / else that only chooses between two plain vectors, on a bool of a counter
+            m = re.fullmatch(r'\s*vec([234]) (_\d+);', line)
+            if m and i + 8 < len(lines):
+                c = re.fullmatch(r'\s*if \((_\d+)\)', lines[i + 1])
+                v, n = m.group(2), int(m.group(1))
+                a1 = re.fullmatch(r'\s*' + v + r' = (.*);', lines[i + 3])
+                a2 = re.fullmatch(r'\s*' + v + r' = (.*);', lines[i + 7])
+                if c and c.group(1) in bools and a1 and a2 and \
+                        [lines[i + k].strip() for k in (2, 4, 5, 6, 8)] == ['{', '}', 'else', '{', '}']:
+                    p1, p2 = comps(a1.group(1), n), comps(a2.group(1), n)
+                    if p1 and p2:
+                        parts = [x if x == y else f'dk_sel({c.group(1)}, {x}, {y})' for x, y in zip(p1, p2)]
+                        out.append(f'{ind}vec{n} {v} = vec{n}({", ".join(parts)});')
+                        i += 9
+                        changed = True
+                        continue
+            out.append(line)
+            i += 1
+        return '\n'.join(out) if changed else b
+    return map_main(text, body)
+
+
 PASSES = [
     ('scalecodes', pass_scalecodes),
     ('scale1', pass_scale1),
@@ -3185,9 +3841,12 @@ PASSES = [
     ('alphamask', pass_alphamask),
     ('earlyhoist', pass_earlyhoist),
     ('ifmerge', pass_ifmerge),
+    ('switchif', pass_switchif),
     ('dowhile', pass_dowhile),
+    ('dowhile2', pass_dowhile2),
     ('selsame', pass_selsame),
     ('deadcomp', pass_deadcomp),
+    ('selarm', pass_selarm),
     ('guardsel', pass_guardsel),
     ('lightbranch', pass_lightbranch),
     ('nullps', pass_nullps),
@@ -3214,7 +3873,10 @@ PASSES = [
     ('vskill', pass_vskill),  # vivapinata-nx (2026-11-03): last
     ('expwin', pass_expwin),  # sasrt-nx (2026-11-08): the fourth GPU round, constant 944
     ('expparts', pass_expparts),  # sasrt-nx (2026-11-09): an EXPERIMENT, constant 945 (0: as before)
-    ('clamp7e3', pass_clamp7e3),  # dishonored-nx (2026-10-31; port 106): constant 990, the last pixel pass
+    ('clamp7e3', pass_clamp7e3),
+    ('nan7e3', pass_nan7e3),
+    ('jumpsel', pass_jumpsel),
+    ('pwl_exact', pass_pwl_exact),  # dishonored-nx (2026-10-31; port 106): constant 990, the last pixel pass
     ('invariant', pass_invariant),  # dishonored-nx (2026-10-30; port 100): vertex shaders, no constant
 ]
 # banjo-nx (2026-10-21): scaled targets (648p / 900p): scale1 and fragscale (1x only) are not in the default.
@@ -3227,7 +3889,10 @@ DEFAULT = ','.join(name for name, _ in PASSES if name not in ('scale1', 'fragsca
 STAGE_OF = {'earlykill': 'frag', 'noearly': 'frag', 'facesign': 'frag', 'clipspec': 'vert', 'nofxaa': 'frag',
             'vsepi': 'vert', 'expwin': 'vert', 'expparts': 'vert', 'stack3d': 'frag', 'fetchendian': 'vert', 'expfmt': 'vert', 'skinonce': 'vert', 'bonesel': 'vert', 'aw4': 'vert', 'lightbranch': 'frag', 'nullps': 'frag', 'gpr32': 'frag', 'earlyz': 'frag', 'txq': 'frag', 'alpha': 'frag', 'alphamask': 'frag', 'earlyhoist': 'frag', 'tess': 'vert', 'vsout': 'vert', 'vszero': 'vert', 'pszero': 'frag'}
 STAGE_OF['invariant'] = 'vert'  # dishonored-nx (port 100)
-STAGE_OF['clamp7e3'] = 'frag'  # dishonored-nx (port 106)
+STAGE_OF['clamp7e3'] = 'frag'
+STAGE_OF['nan7e3'] = 'frag'
+STAGE_OF['jumpsel'] = 'frag'
+STAGE_OF['pwl_exact'] = 'frag'  # dishonored-nx (port 106)
 
 
 def optimise(text, passes=DEFAULT, stage=None, name=None):

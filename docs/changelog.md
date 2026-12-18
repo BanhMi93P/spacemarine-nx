@@ -1,5 +1,12 @@
 # Changelog
 
+## `spacemarine-nx` Customizations & Port Updates
+- **2026-12-18 (Combat-Only Button Remap + Audited GPU/Shader/`jc2nx` CPU Batch):**
+  - Restored `input_xbox_layout = false` (`A=Confirm, B=Back` in Switch menus) and added `SmRemapActionCombo` (`app/src/sm_input_remap.h/.cpp` via `sub_82620E28` in `renut_recomp.138.cpp`, CVar `sm_remap_gameplay_buttons = true`) to remap Space Marine combat actions only (`48, 49, 58, 59, 60`: `Y`=Strike, `X`=Stun, `A`=Use/Execute, `B`=Evade/Jump Pack).
+  - Fixed `FastDrawLocked` 0% hit-rate regression (`DrawNeedsFullPath` checked selectively after shader/target resolve in `draw.cpp`).
+  - Synced `app/thirdparty/uam/` patches **9–19** (`uam110-sw8-bnx7`, `uamFlags2`), ported 6 bit-exact GLSL passes (`pwl_exact`, `nan7e3`, `jumpsel`, `selarm`, `dowhile2`, `switchif` — `869` PS changed, `0` failures), rebuilt `deko3d_glsl.bin`, and compiled `1,930` DKSH variants into `deko3d_shaders.bin` (`9,397,392` B).
+  - Ported pixel-identical GPU opts: SMAA 3-sample (`pgr3_gpu_smaa_quad_rows`) & 4-sample (`sasrt_gpu_smaa_quad_edges`), MAKO FP16 (`renut_mako_fp16` via `TEXS.F16`), NEON fused 2D untile+byteswap (`mw3_untile_fused`), plus enabled `sasrt_gpu_texture_drop_tracked = true`, `sasrt_gpu_read_wait_tracked = true`, `clock_no_scaling = true`, and `store_cards.py` frame-pointer stack exclusion (`236,534` stack stores left plain).
+
 One entry per port of the ultimate base, by number. Each port's full row (its source port and commit, the evidence,
 how it was tested here, its switch) is in [ultimate-fixes.md](ultimate-fixes.md); the switches that are off by
 default are in [off-by-default.md](off-by-default.md).

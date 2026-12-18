@@ -79,6 +79,9 @@ endif()
 function(renut_host_shader TARGET STEM PROFILE)
     set(src "${RENUT_GPU_DIR}/shaders/host/${STEM}.hlsl")
     file(GLOB host_includes "${RENUT_GPU_DIR}/shaders/host/*.hlsli" "${RENUT_GPU_DIR}/shaders/host/ffx/*.h")
+    foreach(included IN LISTS ARGN)
+        list(APPEND host_includes "${RENUT_GPU_DIR}/shaders/host/${included}")
+    endforeach()
 
     set(formats spirv)
     if(WIN32)
@@ -112,12 +115,20 @@ function(renut_host_shader TARGET STEM PROFILE)
     if(BANJO_DEKO3D_HOST_SHADERS)
         set(out "${RENUT_GPU_GEN_DIR}/host_shaders/${STEM}.deko3d.h")
         set(tool "${CMAKE_SOURCE_DIR}/../tools/deko3d_host_shader.py")
+        set(glsl_args "")
+        set(glsl_src "${RENUT_GPU_DIR}/shaders/host/${STEM}.deko3d.glsl")
+        if(EXISTS "${glsl_src}")
+            set(glsl_args --glsl "${glsl_src}")
+        else()
+            set(glsl_src "")
+        endif()
         add_custom_command(
             OUTPUT "${out}"
             COMMAND ${CMAKE_COMMAND} -E make_directory "${RENUT_GPU_GEN_DIR}/host_shaders"
             COMMAND "${PYTHON_EXECUTABLE}" "${tool}" --dxc ${RENUT_DXC} --spirv-cross "${BANJO_DEKO3D_SPIRV_CROSS}"
                     --uam "${BANJO_DEKO3D_UAM}" --profile ${PROFILE} --stem ${STEM} --src "${src}" --out "${out}"
-            DEPENDS "${src}" ${host_includes} "${tool}" "${CMAKE_SOURCE_DIR}/../tools/deko3d_glsl.py"
+                    ${glsl_args}
+            DEPENDS "${src}" ${host_includes} "${tool}" "${CMAKE_SOURCE_DIR}/../tools/deko3d_glsl.py" ${glsl_src}
             COMMENT "Compiling host shader ${STEM}.hlsl (${PROFILE}, deko3d)"
             VERBATIM)
         target_sources(${TARGET} PRIVATE "${out}")
@@ -309,11 +320,15 @@ function(renut_gpu_setup TARGET)
     renut_host_shader(${TARGET} smaa_weights_high_ps ps_6_0)
     renut_host_shader(${TARGET} smaa_blend_ps ps_6_0)
     renut_host_shader(${TARGET} smaa_edge_ref_ps ps_6_0)
+    renut_host_shader(${TARGET} smaa_edge_quad_ps ps_6_0)
+    renut_host_shader(${TARGET} smaa_edge_quad_rows_ps ps_6_0)
+    renut_host_shader(${TARGET} smaa_edge_quad_verify_ps ps_6_0)
     # banjo-nx (2026-10-21, internal resolution): the 3D image scaled to the display's resolution (render/ui_scale.cpp).
     renut_host_shader(${TARGET} ui_upscale_ps ps_6_0)
     renut_host_shader(${TARGET} ui_upscale_bicubic_ps ps_6_0)
     renut_host_shader(${TARGET} ui_upscale_mako_ps ps_6_0)
     renut_host_shader(${TARGET} ui_upscale_mako_fast_ps ps_6_0)
+    renut_host_shader(${TARGET} ui_upscale_mako_fp16_ps ps_6_0 ui_upscale_mako_fast_ps.hlsl)
     renut_host_shader(${TARGET} fsr_easu_ps ps_6_0)
     renut_host_shader(${TARGET} fsr_rcas_ps ps_6_0)
     renut_host_shader(${TARGET} ui_depth_upscale_ps ps_6_0)

@@ -52,6 +52,9 @@
 
 #include "host_shaders/smaa_blend_ps.spirv.h"
 #include "host_shaders/smaa_edge_ps.spirv.h"
+#include "host_shaders/smaa_edge_quad_ps.spirv.h"
+#include "host_shaders/smaa_edge_quad_rows_ps.spirv.h"
+#include "host_shaders/smaa_edge_quad_verify_ps.spirv.h"
 #include "host_shaders/smaa_edge_ref_ps.spirv.h"
 #include "host_shaders/smaa_vs.spirv.h"
 #include "host_shaders/smaa_weights_high_ps.spirv.h"
@@ -59,6 +62,9 @@
 #if defined(PLUME_DEKO3D)
 #include "host_shaders/smaa_blend_ps.deko3d.h"
 #include "host_shaders/smaa_edge_ps.deko3d.h"
+#include "host_shaders/smaa_edge_quad_ps.deko3d.h"
+#include "host_shaders/smaa_edge_quad_rows_ps.deko3d.h"
+#include "host_shaders/smaa_edge_quad_verify_ps.deko3d.h"
 #include "host_shaders/smaa_edge_ref_ps.deko3d.h"
 #include "host_shaders/smaa_vs.deko3d.h"
 #include "host_shaders/smaa_weights_high_ps.deko3d.h"
@@ -67,11 +73,24 @@
 #if defined(_WIN32)
 #include "host_shaders/smaa_blend_ps.dxil.h"
 #include "host_shaders/smaa_edge_ps.dxil.h"
+#include "host_shaders/smaa_edge_quad_ps.dxil.h"
+#include "host_shaders/smaa_edge_quad_rows_ps.dxil.h"
+#include "host_shaders/smaa_edge_quad_verify_ps.dxil.h"
 #include "host_shaders/smaa_edge_ref_ps.dxil.h"
 #include "host_shaders/smaa_vs.dxil.h"
 #include "host_shaders/smaa_weights_high_ps.dxil.h"
 #include "host_shaders/smaa_weights_ps.dxil.h"
 #endif
+
+REXCVAR_DEFINE_BOOL(sasrt_gpu_smaa_quad_edges, true, "SASRT/GPU",
+                    "SMAA 4-sample edge pass using ddx_fine in-quad luma step (bit-identical).")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_BOOL(pgr3_gpu_smaa_quad_rows, true, "PGR3/GPU",
+                    "SMAA 3-sample edge pass using ddx_fine and ddy_fine with uam patch 17 (bit-identical).")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_BOOL(sasrt_gpu_smaa_quad_verify, false, "SASRT/Diagnostics",
+                    "Diagnostic SMAA edge pass checking quad derivatives against fetched neighbors.")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 namespace renut::gpu {
 namespace {
@@ -193,7 +212,18 @@ std::unique_ptr<plume::RenderPipeline> MakePipeline(VideoState &s, plume::Render
 bool MakeShaders(VideoState &s) {
   Smaa &m = g_smaa;
   m.vs = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(smaa_vs), "smaa_vs");
-  m.edge_ps = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(smaa_edge_ps), "smaa_edge_ps");
+  const bool verify = REXCVAR_GET(sasrt_gpu_smaa_quad_verify), quad = REXCVAR_GET(sasrt_gpu_smaa_quad_edges);
+  if (verify)
+    m.edge_ps = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(smaa_edge_quad_verify_ps), "smaa_edge_quad_verify_ps");
+  else if (quad && REXCVAR_GET(pgr3_gpu_smaa_quad_rows) && ::banjo::renut_gpu::Deko3DUamFlags2() == 0)
+    m.edge_ps = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(smaa_edge_quad_rows_ps), "smaa_edge_quad_rows_ps");
+  if (!verify && quad && !m.edge_ps)
+    m.edge_ps = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(smaa_edge_quad_ps), "smaa_edge_quad_ps");
+  if ((verify || quad) && !m.edge_ps)
+    RGPU_WARN("[smaa] {} could not be made: the five-sample edge pass instead",
+              verify ? "smaa_edge_quad_verify_ps" : "smaa_edge_quad_ps");
+  if (!m.edge_ps)
+    m.edge_ps = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(smaa_edge_ps), "smaa_edge_ps");
   m.weights_ps[0] = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(smaa_weights_ps), "smaa_weights_ps");
   m.weights_ps[1] = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(smaa_weights_high_ps), "smaa_weights_high_ps");
   m.blend_ps = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(smaa_blend_ps), "smaa_blend_ps");

@@ -23,6 +23,7 @@
 #include "renut_engine/gpu/backend/video.h"
 #include "renut_engine/gpu/banjo_renut_tuning.h"
 #include "renut_engine/gpu/log.h"
+#include "renut_engine/gpu/render/bound_textures.h"
 #include "renut_engine/gpu/render/surfaces.h"
 
 #include <algorithm>
@@ -34,6 +35,7 @@
 #include "host_shaders/ui_depth_upscale_ps.spirv.h"
 #include "host_shaders/ui_upscale_bicubic_ps.spirv.h"
 #include "host_shaders/ui_upscale_mako_fast_ps.spirv.h"
+#include "host_shaders/ui_upscale_mako_fp16_ps.spirv.h"
 #include "host_shaders/ui_upscale_mako_ps.spirv.h"
 #include "host_shaders/ui_upscale_ps.spirv.h"
 #if defined(PLUME_DEKO3D)
@@ -43,6 +45,7 @@
 #include "host_shaders/ui_depth_upscale_ps.deko3d.h"
 #include "host_shaders/ui_upscale_bicubic_ps.deko3d.h"
 #include "host_shaders/ui_upscale_mako_fast_ps.deko3d.h"
+#include "host_shaders/ui_upscale_mako_fp16_ps.deko3d.h"
 #include "host_shaders/ui_upscale_mako_ps.deko3d.h"
 #include "host_shaders/ui_upscale_ps.deko3d.h"
 #endif
@@ -53,6 +56,7 @@
 #include "host_shaders/ui_depth_upscale_ps.dxil.h"
 #include "host_shaders/ui_upscale_bicubic_ps.dxil.h"
 #include "host_shaders/ui_upscale_mako_fast_ps.dxil.h"
+#include "host_shaders/ui_upscale_mako_fp16_ps.dxil.h"
 #include "host_shaders/ui_upscale_mako_ps.dxil.h"
 #include "host_shaders/ui_upscale_ps.dxil.h"
 #endif
@@ -67,7 +71,8 @@ enum ShaderKind : uint32_t {
   kShaderFsrRcas = 3,
   kShaderMako = 4,
   kShaderMakoFast = 5,
-  kShaderCount = 6,
+  kShaderMakoFp16 = 6,
+  kShaderCount = 7,
 };
 
 struct ScratchTarget {
@@ -151,6 +156,10 @@ plume::RenderShader *ShaderFor(VideoState &s, uint32_t kind) {
       case kShaderMakoFast:
         p.ps[kind] = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(ui_upscale_mako_fast_ps),
                                       "ui_upscale_mako_fast_ps");
+        break;
+      case kShaderMakoFp16:
+        p.ps[kind] = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(ui_upscale_mako_fp16_ps),
+                                      "ui_upscale_mako_fp16_ps");
         break;
     }
     if (!p.ps[kind]) {
@@ -357,6 +366,7 @@ bool UiScaleAfterCompositeLocked(HostSurface *surface) {
   plume::RenderPipeline *easu_pipeline = nullptr;
   plume::RenderPipeline *rcas_pipeline = nullptr;
   plume::RenderPipeline *single_pipeline = nullptr;
+  uint32_t single_kind = kShaderBilinear;
   uint32_t single_sampler = kLinearClampSamplerSlot;
 
   if (fsr_two_pass) {
@@ -367,19 +377,29 @@ bool UiScaleAfterCompositeLocked(HostSurface *surface) {
   }
 
   if (!fsr_two_pass) {
-    uint32_t kind = kShaderBilinear;
     if (filter == 1)
-      kind = kShaderBicubic;
+      single_kind = kShaderBicubic;
     else if (filter == 2 || filter == 5)
-      kind = kShaderFsrEasu;
+      single_kind = kShaderFsrEasu;
     else if (filter == 3) {
-      kind = kShaderBilinear;
+      single_kind = kShaderBilinear;
       single_sampler = kPointClampSamplerSlot;
     } else if (filter == 6) {
-      kind = banjo::renut_gpu::MakoFast() ? kShaderMakoFast : kShaderMako;
+      single_kind = !banjo::renut_gpu::MakoFast()      ? kShaderMako
+                    : banjo::renut_gpu::MakoFp16On()  ? kShaderMakoFp16
+                                                      : kShaderMakoFast;
     }
-    single_pipeline = Pipeline(s, ui->format, kind);
+    single_pipeline = Pipeline(s, ui->format, single_kind);
+    if (!single_pipeline && single_kind == kShaderMakoFp16) {
+      single_kind = kShaderMakoFast;
+      single_pipeline = Pipeline(s, ui->format, single_kind);
+    }
+    if (!single_pipeline && single_kind == kShaderMakoFast) {
+      single_kind = kShaderMako;
+      single_pipeline = Pipeline(s, ui->format, single_kind);
+    }
     if (!single_pipeline) {
+      single_kind = kShaderBilinear;
       single_pipeline = Pipeline(s, ui->format, kShaderBilinear);
       single_sampler = kLinearClampSamplerSlot;
     }
@@ -483,6 +503,8 @@ bool UiScaleAfterCompositeLocked(HostSurface *surface) {
     cmd->setScissors(plume::RenderRect(0, 0, int32_t(width), int32_t(height)));
     cmd->setPipeline(single_pipeline);
     cmd->setGraphicsPushConstants(0, &push, 0, sizeof(push));
+    if (single_kind == kShaderMakoFp16)
+      BindUtilityTextures(cmd, push, 1);
     cmd->drawInstanced(3, 1, 0, 0);
   }
 
