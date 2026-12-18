@@ -122,6 +122,9 @@ function(renut_host_shader TARGET STEM PROFILE)
         else()
             set(glsl_src "")
         endif()
+        if(STEM IN_LIST RENUT_DEKO3D_BOUND_HOST_SHADERS)
+            list(APPEND glsl_args --bound)
+        endif()
         add_custom_command(
             OUTPUT "${out}"
             COMMAND ${CMAKE_COMMAND} -E make_directory "${RENUT_GPU_GEN_DIR}/host_shaders"
@@ -314,6 +317,8 @@ function(renut_gpu_setup TARGET)
     renut_host_shader(${TARGET} resolve_clamp_ps ps_6_0)  # sasrt-nx (2026-10-20): 16-bit fixed-point resolves
     renut_host_shader(${TARGET} depth_restore_ps ps_6_0)  # sasrt-nx (2026-10-20): the EDRAM depth restore
     # banjo-nx (2026-10-21, banjo_renut_smaa): SMAA 1x (render/smaa.cpp; app/thirdparty/smaa, MIT).
+    set(RENUT_DEKO3D_BOUND_HOST_SHADERS smaa_edge_ps smaa_edge_quad_ps smaa_edge_quad_rows_ps
+        smaa_weights_ps smaa_weights_high_ps smaa_blend_ps)
     renut_host_shader(${TARGET} smaa_vs vs_6_0)
     renut_host_shader(${TARGET} smaa_edge_ps ps_6_0)
     renut_host_shader(${TARGET} smaa_weights_ps ps_6_0)

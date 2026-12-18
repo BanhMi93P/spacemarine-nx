@@ -11,6 +11,7 @@ enum class DrawAction : uint8_t {
   Skip,
   ClearBlack,
   ClearWhite,
+  ClearHalf,
 };
 
 // Refreshes cached draw-hook flags from CVars. Safe to call after menu Apply.
@@ -34,11 +35,8 @@ bool HalfTextureMipsOn();
 // Shadow map resolution scale on deko3d for square shadow surfaces.
 RenderScale ShadowScaleForSize(uint32_t width);
 
-// Remaps deferredshadowing PS hashes when sm_shadow_quality != "High", else 0.
-uint64_t RemapShadowPs(uint64_t ps_hash);
-
 // Evaluates whether the current draw should be kept, skipped, or replaced with
-// a neutral black/white clear of target 0.
+// a neutral black/white/half clear of target 0.
 DrawAction EvaluateDraw(uint64_t ps_hash, bool is_depth_only_shadow, uint32_t target_w, uint32_t target_h,
                         bool has_color, bool has_depth, bool depth_test_on, bool is_skinned,
                         uint32_t prim_count);

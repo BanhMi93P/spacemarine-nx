@@ -5,7 +5,7 @@
 
 #include <rex/cvar.h>
 
-// World / Char Shadow Map Resolution & Shadow Casters + Motion Blur + 14 Hidden Settings.
+// World / Char Shadow Map Resolution & Shadow Casters + Motion Blur + 12 Hidden Settings.
 // Every default preserves 100% original Xbox 360 720p visual quality.
 
 REXCVAR_DEFINE_STRING(sm_world_shadow_res, "Full", "SpaceMarine/Graphics",
@@ -27,12 +27,8 @@ REXCVAR_DEFINE_STRING(sm_motion_blur, "Full", "SpaceMarine/Graphics",
 REXCVAR_DEFINE_BOOL(sm_ssao, true, "SpaceMarine/Graphics",
                     "Screen-space ambient occlusion pass (#1).");
 
-REXCVAR_DEFINE_STRING(sm_shadow_quality, "High", "SpaceMarine/Graphics",
-                      "Shadow PCF filter quality shader LOD (#2): High, Medium, or Low.")
-    .allowed({"High", "Medium", "Low"});
-
 REXCVAR_DEFINE_STRING(sm_bloom, "Full", "SpaceMarine/Graphics",
-                      "HDR bloom & glare pass (#4): Full, Reduced, or Off.")
+                      "HDR bloom & glare pass (#3): Full, Reduced, or Off.")
     .allowed({"Full", "Reduced", "Off"});
 
 REXCVAR_DEFINE_BOOL(sm_distortion, true, "SpaceMarine/Graphics",
@@ -51,18 +47,14 @@ REXCVAR_DEFINE_BOOL(sm_decals, true, "SpaceMarine/Graphics",
                     "Screen-space projected blood/scorch decals (#10).");
 
 REXCVAR_DEFINE_STRING(sm_particles, "Full", "SpaceMarine/Graphics",
-                      "Soft particle & FX complexity (#11): Full, Reduced, or Off.")
+                      "Soft particle & FX complexity (#10): Full, Reduced, or Off.")
     .allowed({"Full", "Reduced", "Off"});
 
-REXCVAR_DEFINE_STRING(sm_mesh_lod, "High", "SpaceMarine/Graphics",
-                      "Static background detail culling threshold (#12): High, Medium, or Low.")
-    .allowed({"High", "Medium", "Low"});
-
 REXCVAR_DEFINE_BOOL(sm_cloth, true, "SpaceMarine/Graphics",
-                    "Havok cloth simulation jobs (#13, CPU).");
+                    "Havok cloth simulation jobs (#11, CPU).");
 
 REXCVAR_DEFINE_STRING(sm_texture_quality, "Full", "SpaceMarine/Graphics",
-                      "Texture mip level quality (#14, restart required): Full or Half.")
+                      "Texture mip level quality (#12, restart required): Full or Half.")
     .allowed({"Full", "Half"});
 
 namespace renut::gpu::sm_gfx {
@@ -71,17 +63,14 @@ namespace {
 enum class ResMode : uint8_t { Full = 0, Medium = 1, Off = 2 };
 enum class CasterMode : uint8_t { All = 0, World = 1, Characters = 2, NoProps = 3, Off = 4 };
 enum class TriMode : uint8_t { Full = 0, Reduced = 1, Off = 2 };
-enum class QualityMode : uint8_t { High = 0, Medium = 1, Low = 2 };
 
 struct CachedState {
   ResMode world_shadow_res = ResMode::Full;
   ResMode local_shadow_res = ResMode::Full;
   CasterMode shadow_casters = CasterMode::All;
   TriMode motion_blur = TriMode::Full;
-  QualityMode shadow_quality = QualityMode::High;
   TriMode bloom = TriMode::Full;
   TriMode particles = TriMode::Full;
-  QualityMode mesh_lod = QualityMode::High;
   bool ssao = true;
   bool distortion = true;
   bool dof = true;
@@ -115,21 +104,13 @@ TriMode ParseTri(const std::string &v) {
   return TriMode::Full;
 }
 
-QualityMode ParseQuality(const std::string &v) {
-  if (v == "Medium") return QualityMode::Medium;
-  if (v == "Low") return QualityMode::Low;
-  return QualityMode::High;
-}
-
 void UpdateFromCvars(CachedState &dst) {
   dst.world_shadow_res = ParseRes(REXCVAR_GET(sm_world_shadow_res));
   dst.local_shadow_res = ParseRes(REXCVAR_GET(sm_local_shadow_res));
   dst.shadow_casters = ParseCasters(REXCVAR_GET(sm_shadow_casters));
   dst.motion_blur = ParseTri(REXCVAR_GET(sm_motion_blur));
-  dst.shadow_quality = ParseQuality(REXCVAR_GET(sm_shadow_quality));
   dst.bloom = ParseTri(REXCVAR_GET(sm_bloom));
   dst.particles = ParseTri(REXCVAR_GET(sm_particles));
-  dst.mesh_lod = ParseQuality(REXCVAR_GET(sm_mesh_lod));
   dst.ssao = REXCVAR_GET(sm_ssao);
   dst.distortion = REXCVAR_GET(sm_distortion);
   dst.dof = REXCVAR_GET(sm_dof);
@@ -140,8 +121,7 @@ void UpdateFromCvars(CachedState &dst) {
   const bool any_draw =
       dst.world_shadow_res == ResMode::Off || dst.local_shadow_res == ResMode::Off ||
       dst.shadow_casters != CasterMode::All || dst.motion_blur != TriMode::Full ||
-      dst.shadow_quality != QualityMode::High || dst.bloom != TriMode::Full ||
-      dst.particles != TriMode::Full || dst.mesh_lod != QualityMode::High ||
+      dst.bloom != TriMode::Full || dst.particles != TriMode::Full ||
       !dst.ssao || !dst.distortion || !dst.dof || !dst.skin_blur || !dst.wocc_blur || !dst.decals;
   g_any_draw_hook.store(any_draw, std::memory_order_relaxed);
   g_cloth_enabled.store(REXCVAR_GET(sm_cloth), std::memory_order_relaxed);
@@ -203,12 +183,8 @@ bool DrawNeedsFullPath(uint64_t ps_hash, bool is_depth_only) {
     return g_state.world_shadow_res == ResMode::Off || g_state.local_shadow_res == ResMode::Off ||
            g_state.shadow_casters != CasterMode::All;
   }
-  if (g_state.mesh_lod != QualityMode::High)
-    return true;
   if (!ps_hash)
     return false;
-  if (g_state.shadow_quality != QualityMode::High && RemapShadowPs(ps_hash) != 0)
-    return true;
   if (!g_state.ssao && (ps_hash == 0xE26F0CF4818FF658ull || ps_hash == 0xC60534C420A4D1C2ull))
     return true;
   if (g_state.bloom != TriMode::Full &&
@@ -248,23 +224,6 @@ bool HalfTextureMipsOn() {
 RenderScale ShadowScaleForSize(uint32_t width) {
   const ResMode mode = (width >= 768) ? g_state.world_shadow_res : g_state.local_shadow_res;
   return mode == ResMode::Medium ? RenderScale{1} : RenderScale{0};
-}
-
-uint64_t RemapShadowPs(uint64_t ps_hash) {
-  if (g_state.shadow_quality == QualityMode::High)
-    return 0;
-  if (g_state.shadow_quality == QualityMode::Medium) {
-    return (ps_hash == 0x3C0571C8E43E0CB5ull) ? 0x2B74AF9F2FBEE4A0ull : 0;
-  }
-  switch (ps_hash) {
-    case 0x3C0571C8E43E0CB5ull:
-    case 0x2B74AF9F2FBEE4A0ull:
-    case 0xCEBE25D47EFF64E8ull:
-    case 0xAFA78C16E9CEDB79ull:
-      return 0xF0139AC4EECC5B64ull;
-    default:
-      return 0;
-  }
 }
 
 DrawAction EvaluateDraw(uint64_t ps_hash, bool is_depth_only_shadow, uint32_t target_w, uint32_t target_h,
@@ -317,7 +276,7 @@ DrawAction EvaluateDraw(uint64_t ps_hash, bool is_depth_only_shadow, uint32_t ta
       if (ps_hash == 0x3F9DB6EEF26E2AC9ull)
         return DrawAction::Skip;
       if (ps_hash == 0xD0D37E64933EE61Aull || ps_hash == 0x59CC2FE64E75439Full)
-        return DrawAction::ClearBlack;
+        return DrawAction::ClearHalf;
     } else if (g_state.motion_blur == TriMode::Reduced) {
       if (ps_hash == 0x3F9DB6EEF26E2AC9ull || ps_hash == 0x59CC2FE64E75439Full)
         return DrawAction::Skip;
@@ -340,13 +299,6 @@ DrawAction EvaluateDraw(uint64_t ps_hash, bool is_depth_only_shadow, uint32_t ta
           (ps_hash == 0x52037CD7E0123E4Eull || ps_hash == 0x21C3C6A21F916AEDull))
         return DrawAction::Skip;
     }
-  }
-
-  if (g_state.mesh_lod != QualityMode::High && has_color && has_depth && depth_test_on && !is_skinned &&
-      prim_count > 4 && ps_hash != 0x6778C044744E2F27ull) {
-    const uint32_t cutoff = (g_state.mesh_lod == QualityMode::Low) ? 160u : 64u;
-    if (prim_count < cutoff)
-      return DrawAction::Skip;
   }
 
   return DrawAction::Keep;

@@ -11687,6 +11687,7 @@ bool ConvertExportedStreamsLocked(VideoState &s, const GuestDevice &device,
           cmd, plume::Deko3DGlobalDataInvalidate, true);
       sasrt::gpu_round::Count(sasrt::gpu_round::kConvertLeadData);
     } else
+#endif
       cmd->barriers(plume::RenderBarrierStage::COMPUTE, barriers,
                     barrier_count);
   }
@@ -13320,7 +13321,7 @@ static_assert(
 // are more than 512. banjo-nx (2026-10-28, per-draw night): 4,096 (1,024 kept
 // evicting a city frame's ~3,200 pipelines: 7.5 % of the fast draws made their
 // key again in d4; 1.3 MB, kept at that for the heap's sake).
-constexpr u32 kFastPipelines = 4096;
+constexpr u32 kFastPipelines = 16384;
 FastPipeline g_fast_pipelines[kFastPipelines];
 inline u32 FastPipelineIndex(uint64_t rs_epoch, const ShaderCacheEntry *vs,
                              const ShaderCacheEntry *ps, uint64_t layout_hash,
@@ -16325,26 +16326,6 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call,
   const u32 declaration_va = device.U32(d3d::kDeviceOffsetVertexDeclaration);
   auto *ps = FindShaderLocked(device.U32(d3d::kDeviceOffsetPixelShader),
                               RecordKind::PixelShader);
-  if (ps && sm_gfx::AnyDrawHookActive()) {
-    if (const uint64_t alt_ps = sm_gfx::RemapShadowPs(ps->hash)) {
-      static auto &remapped_ps =
-          *new std::unordered_map<uint64_t, std::unique_ptr<ShaderRecord>>();
-      auto it = remapped_ps.find(alt_ps);
-      if (it == remapped_ps.end()) {
-        if (const ShaderCacheEntry *entry = FindShaderEntry(alt_ps)) {
-          auto rec = std::make_unique<ShaderRecord>();
-          rec->kind = RecordKind::PixelShader;
-          rec->self_va = u32(alt_ps ^ (alt_ps >> 32)) | 1u;
-          rec->hash = alt_ps;
-          rec->entry = entry;
-          if (GetHostShader(rec.get()))
-            it = remapped_ps.emplace(alt_ps, std::move(rec)).first;
-        }
-      }
-      if (it != remapped_ps.end() && it->second && it->second->host)
-        ps = it->second.get();
-    }
-  }
   // Without a declaration set, the shader fetches as D3DVertexShader_Bind
   // bound it, or else as its own vfetches describe (bundle meshes).
   const VertexDeclarationRecord *declaration = nullptr;
@@ -16710,10 +16691,12 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call,
     if (action == sm_gfx::DrawAction::Skip)
       return true;
     if (action == sm_gfx::DrawAction::ClearBlack ||
-        action == sm_gfx::DrawAction::ClearWhite) {
+        action == sm_gfx::DrawAction::ClearWhite ||
+        action == sm_gfx::DrawAction::ClearHalf) {
       if (targets.color_count > 0 && BindTargets(targets)) {
-        const float v =
-            (action == sm_gfx::DrawAction::ClearWhite) ? 1.0f : 0.0f;
+        const float v = (action == sm_gfx::DrawAction::ClearWhite) ? 1.0f
+                      : (action == sm_gfx::DrawAction::ClearHalf)  ? 0.5f
+                                                                   : 0.0f;
         const plume::RenderColor clear_color(v, v, v, v);
         const plume::RenderRect host_rect =
             ScaleRect(plume::RenderRect(0, 0, int32_t(targets.width),

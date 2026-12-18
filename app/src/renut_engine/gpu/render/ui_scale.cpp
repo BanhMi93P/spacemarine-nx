@@ -281,6 +281,8 @@ HostSurface *UiDepthAfterCompositeLocked(HostSurface *depth) {
   if (!ui || source_slot == kInvalidDescriptor)
     return nullptr;
   if (p.depth_target != ui || p.depth_generation != ui->generation || !p.depth_framebuffer) {
+    if (p.depth_framebuffer)
+      Video::RetireLocked(std::move(p.depth_framebuffer));
     p.depth_framebuffer = s.device->createFramebuffer(plume::RenderFramebufferDesc(nullptr, 0, ui->texture.get()));
     p.depth_target = ui;
     p.depth_generation = ui->generation;
@@ -349,6 +351,8 @@ bool UiScaleAfterCompositeLocked(HostSurface *surface) {
     return false;
   UiScalePass &p = g_pass;
   if (p.target != ui || p.target_generation != ui->generation || !p.framebuffer) {
+    if (p.framebuffer)
+      Video::RetireLocked(std::move(p.framebuffer));
     const plume::RenderTexture *colors[1] = {ui->texture.get()};
     p.framebuffer = s.device->createFramebuffer(plume::RenderFramebufferDesc(colors, 1, nullptr));
     p.target = ui;

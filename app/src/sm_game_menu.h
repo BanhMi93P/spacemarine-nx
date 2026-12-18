@@ -33,14 +33,6 @@ inline void BuildGameMenuRows(std::vector<blur::GameMenuDialog::Setting>& settin
     };
   };
 
-  auto high_med_low = [] {
-    return std::vector<blur::GameMenuDialog::Choice>{
-        {"High", "High", "\"High\""},
-        {"Medium", "Medium", "\"Medium\""},
-        {"Low", "Low", "\"Low\""},
-    };
-  };
-
   auto add_row = [&](std::string label, std::string key, bool restart,
                      std::vector<blur::GameMenuDialog::Choice> choices, int default_choice, std::string help,
                      bool always_in_file = false, bool apply_on_close = false) {
@@ -103,49 +95,43 @@ inline void BuildGameMenuRows(std::vector<blur::GameMenuDialog::Setting>& settin
   add_row("Motion Blur", "sm_motion_blur", false, full_med_off(), 0,
           "Camera & object motion blur (Reduced skips per-object blur, live).");
 
-  // --- 14 Hidden Graphics / CPU / GPU Optimizations ---
+  // --- 12 Hidden Graphics / CPU / GPU Optimizations ---
   add_row("1. SSAO", "sm_ssao", false, on_off(), 0,
           "Screen-space ambient occlusion pass (live, high GPU gain).");
 
-  add_row("2. Shadow Filter", "sm_shadow_quality", false, high_med_low(), 0,
-          "Shadow PCF filter quality shader LOD (live, strong GPU gain).");
-
-  add_row("3. Post Precision", "renut_post_process_precision", false,
+  add_row("2. Post Precision", "renut_post_process_precision", false,
           {{"High (16-bit)", "High", "\"High\""}, {"Game (8-bit)", "Game", "\"Game\""}},
           0, "Post-processing precision (applies live on menu close).", false, true);
 
-  add_row("4. Bloom", "sm_bloom", false, full_med_off(), 0,
+  add_row("3. Bloom", "sm_bloom", false, full_med_off(), 0,
           "HDR bloom & glare pass (live).");
 
-  add_row("5. Distortion FX", "sm_distortion", false, on_off(), 0,
+  add_row("4. Distortion FX", "sm_distortion", false, on_off(), 0,
           "Screen-space heat haze & plasma distortion effects (live).");
 
-  add_row("6. Depth of Field", "sm_dof", false, on_off(), 0,
+  add_row("5. Depth of Field", "sm_dof", false, on_off(), 0,
           "Depth of field blur pass (live).");
 
-  add_row("7. Skin SSS Blur", "sm_skin_blur", false, on_off(), 0,
+  add_row("6. Skin SSS Blur", "sm_skin_blur", false, on_off(), 0,
           "Character skin subsurface scattering blur pass (live).");
 
-  add_row("8. Aniso Filter", "banjo_renut_anisotropy_cap", true,
+  add_row("7. Aniso Filter", "banjo_renut_anisotropy_cap", true,
           {{"Game", "0", "0"}, {"4x", "4", "4"}, {"2x", "2", "2"}, {"Off", "1", "1"}},
           0, "Cap maximum anisotropic texture filtering (* restart required).");
 
-  add_row("9. World Occ Blur", "sm_wocc_blur", false, on_off(), 0,
+  add_row("8. World Occ Blur", "sm_wocc_blur", false, on_off(), 0,
           "World ambient occlusion blur pass (live).");
 
-  add_row("10. Decals", "sm_decals", false, on_off(), 0,
+  add_row("9. Decals", "sm_decals", false, on_off(), 0,
           "Screen-space projected blood & scorch decals (live).");
 
-  add_row("11. Soft Particles", "sm_particles", false, full_med_off(), 0,
+  add_row("10. Soft Particles", "sm_particles", false, full_med_off(), 0,
           "Soft particle & explosion FX complexity (live, heavy explosion gain).");
 
-  add_row("12. Mesh LOD", "sm_mesh_lod", false, high_med_low(), 0,
-          "Small static background geometry culling detail (live, CPU+GPU).");
-
-  add_row("13. Cloth Physics", "sm_cloth", false, on_off(), 0,
+  add_row("11. Cloth Physics", "sm_cloth", false, on_off(), 0,
           "Havok character/banner cloth simulation jobs (live, strong CPU gain).");
 
-  add_row("14. Texture Quality", "sm_texture_quality", true,
+  add_row("12. Texture Quality", "sm_texture_quality", true,
           {{"Full", "Full", "\"Full\""}, {"Half", "Half", "\"Half\""}},
           0, "Drop mip 0 on mipmapped textures to save bandwidth (* restart required).");
 

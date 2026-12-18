@@ -1579,12 +1579,14 @@ HostSurface *MakeUiTarget(UiTarget &u, HostSurface *scene) {
   if (!scene || !scene->texture)
     return nullptr;
   HostSurface *ui = u.surface.get();
-  if (ui && ui->texture && u.scene == scene && u.scene_generation == scene->generation &&
-      ui->scale == g_ui_scale && ui->width == scene->width && ui->height == scene->height &&
-      ui->format == scene->format && ui->samples == scene->samples) {
+  if (ui && ui->texture && ui->scale == g_ui_scale && ui->width == scene->width &&
+      ui->height == scene->height && ui->format == scene->format && ui->samples == scene->samples) {
+    ui->guest_va = scene->guest_va;
     ui->size_word = scene->size_word;
     ui->info_word = scene->info_word;
     ui->format_word = scene->format_word;
+    u.scene = scene;
+    u.scene_generation = scene->generation;
     return ui;
   }
   if (!ui) {

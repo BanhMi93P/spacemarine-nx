@@ -1,6 +1,11 @@
 # Changelog
 
 ## `spacemarine-nx` Customizations & Port Updates
+- **2026-12-18 (Round-4 Root-Cause Switch Log Fixes + Menu/Motion Blur Fixes):**
+  - Removed `Shadow Filter` (`sm_shadow_quality`, `RemapShadowPs`) and `Mesh LOD` (`sm_mesh_lod`) from `app/src/sm_game_menu.h`, `sm_graphics_options.h/.cpp`, and `draw.cpp` (renumbered remaining 12 settings cleanly).
+  - Fixed `Motion Blur = Off` screen-smear bug by adding `DrawAction::ClearHalf` (`0.5f, 0.5f, 0.5f, 0.5f`) in `sm_graphics_options.h/.cpp` and `draw.cpp` (matches UNORM `0.5` zero-velocity encoding).
+  - Fixed shadowed `pass_plainfetch` + Port 861 `pass_fetchconv` + added `pass_negabs` in `tools/deko3d_glsl_opt.py` (`789` PS plainfetch/onex, `338` PS fetchconv, `0` failed), rebuilt `deko3d_glsl.bin` (`1,125` KB) and `deko3d_shaders.bin` (`5,137` variants, `15,513,828` B, `0` failed).
+  - Fixed per-frame `UI colour target` recreation in `surfaces.cpp` (`MakeUiTarget`), added `Video::RetireLocked` for replaced UI/SMAA framebuffers (`ui_scale.cpp`, `smaa.cpp` `renut_smaa_target_framebuffers`), enabled `--bound` SMAA PS host shaders (`gpu.cmake` + `BindUtilityTextures`), increased `kFastPipelines` `4096 -> 16384` (`draw.cpp`), fixed missing `#endif` in `draw.cpp:11689`, and set `banjo_system_core = 2` in Switch configs.
 - **2026-12-18 (Combat-Only Button Remap + Audited GPU/Shader/`jc2nx` CPU Batch):**
   - Restored `input_xbox_layout = false` (`A=Confirm, B=Back` in Switch menus) and added `SmRemapActionCombo` (`app/src/sm_input_remap.h/.cpp` via `sub_82620E28` in `renut_recomp.138.cpp`, CVar `sm_remap_gameplay_buttons = true`) to remap Space Marine combat actions only (`48, 49, 58, 59, 60`: `Y`=Strike, `X`=Stun, `A`=Use/Execute, `B`=Evade/Jump Pack).
   - Fixed `FastDrawLocked` 0% hit-rate regression (`DrawNeedsFullPath` checked selectively after shader/target resolve in `draw.cpp`).
