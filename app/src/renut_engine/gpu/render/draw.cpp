@@ -16872,6 +16872,11 @@ void DepthHandOverForgetLocked(HostTexture &d) {
   }
 }
 
+void MaterialiseHandOverLocked(HostTexture &dest) {
+  if (dest.handed_from || dest.held_current)
+    MaterialiseLocked(dest, false);
+}
+
 void DepthHandOverBeforeRetireLocked(HostSurface *surface) {
   if (!surface || !surface->handed)
     return;

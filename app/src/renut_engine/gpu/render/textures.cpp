@@ -1161,6 +1161,8 @@ void SyncResolve2DTo3DLocked(HostTexture &dst3d, HostTexture &src2d) {
   VideoState &s = State();
   if (!Video::EnsureCommandListLocked())
     return;
+  if (src2d.handed_from || src2d.held_current)
+    MaterialiseHandOverLocked(src2d);
   FlushResolveMipsLocked(src2d);
 
   const uint32_t w2 = src2d.width, h2 = src2d.height;
@@ -1218,12 +1220,16 @@ void SyncResolve2DTo3DLocked(HostTexture &dst3d, HostTexture &src2d) {
   if (!staging)
     return;
   auto *dst_base = static_cast<uint8_t *>(staging.cpu);
+  const bool swap_rb = src2d.view_swap_red_blue != dst3d.view_swap_red_blue;
   for (uint32_t z = 0; z < dst3d.depth; ++z) {
     for (uint32_t y = 0; y < dst3d.height; ++y) {
       auto *dst_row = reinterpret_cast<u32 *>(dst_base + size_t(z) * slice_pitch + size_t(y) * row_pitch);
       for (uint32_t x = 0; x < dst3d.width; ++x) {
         const u32 off3 = TiledOffset3D(x, y, z, dst3d.width, dst3d.height, 2) >> 2;
-        dst_row[x] = (off3 < max_texels) ? src_texels[inv2d[off3]] : 0u;
+        u32 v = (off3 < max_texels) ? src_texels[inv2d[off3]] : 0u;
+        if (swap_rb)
+          v = (v & 0xFF00FF00u) | ((v & 0x00FF0000u) >> 16) | ((v & 0x000000FFu) << 16);
+        dst_row[x] = v;
       }
     }
   }
@@ -1252,8 +1258,17 @@ void SyncResolve2DTo3DLocked(HostTexture &dst3d, HostTexture &src2d) {
   ++g_texture_epoch;
   static uint32_t logged = 0;
   if (logged++ < 16) {
-    RGPU_INFO("[renut] synced 2D resolve {:08X} ({}x{}) -> 3D texture {:08X} ({}x{}x{}) via Xenos 2D/3D tiling",
-              src2d.guest_va, src2d.width, src2d.height, dst3d.guest_va, dst3d.width, dst3d.height, dst3d.depth);
+    auto sample3d = [&](uint32_t x, uint32_t y, uint32_t z) -> u32 {
+      if (x >= dst3d.width || y >= dst3d.height || z >= dst3d.depth) return 0u;
+      return reinterpret_cast<const u32 *>(dst_base + size_t(z) * slice_pitch + size_t(y) * row_pitch)[x];
+    };
+    RGPU_INFO("[renut] synced 2D resolve {:08X} ({}x{}, swap={}) -> 3D texture {:08X} ({}x{}x{}, swap={}, stacked={}) "
+              "via Xenos 2D/3D tiling (swap_rb={}, dst corners 000={:08X} R={:08X} G={:08X} B={:08X})",
+              src2d.guest_va, src2d.width, src2d.height, src2d.view_swap_red_blue ? 1 : 0,
+              dst3d.guest_va, dst3d.width, dst3d.height, dst3d.depth, dst3d.view_swap_red_blue ? 1 : 0,
+              dst3d.stacked ? 1 : 0, swap_rb ? 1 : 0,
+              sample3d(0, 0, 0), sample3d(dst3d.width - 1, 0, 0),
+              sample3d(0, dst3d.height - 1, 0), sample3d(0, 0, dst3d.depth - 1));
   }
 }
 
@@ -2230,6 +2245,8 @@ TextureBinding BindTextureLocked(u32 texture_va, const TextureFetch &device_fetc
   HostTexture *depth_source = !(slot && slot->gpu_written) ? DepthWordsSource(fetch) : nullptr;
   HostTexture *resolve_3d_source =
       (!depth_source && !(slot && slot->gpu_written)) ? Resolve2DTo3DSource(fetch) : nullptr;
+  if (resolve_3d_source && fx)
+    fx->resolve_3d_source = true;
   if (depth_source) {
     EnsureDepthWordsLocked(*depth_source);  // banjo-nx (banjo_renut_depth_words_lazy)
     if (fx)
@@ -2389,7 +2406,7 @@ TextureBinding BindTextureLocked(u32 texture_va, const TextureFetch &device_fetc
   if (fx) {
     fx->transition[0] = &t;
     fx->float_sampled = t.words != nullptr;
-    fx->slot_texture = !depth_source;  // banjo-nx (2026-10-27): RefreshBindingLocked's
+    fx->slot_texture = !depth_source && !resolve_3d_source;  // banjo-nx (2026-10-27): RefreshBindingLocked's
   }
   binding.dimension = t.dimension;
   binding.slot = SlotForSwizzle(t, swizzle);
@@ -2413,7 +2430,7 @@ uint32_t g_texture_va_epochs[kTextureEpochBuckets] = {};
 bool RefreshBindingLocked(u32 texture_va, const TextureFetch &device_fetch, const BindEffects &fx) {
   ::renut::gpu::census::Scope census_scope(::renut::gpu::census::kRefreshBinding);  // blur-nx (2026-11-17)
   HostTexture *t = fx.transition[0];
-  if (!t || fx.depth_source || fx.words_viewed || fx.handover_surface || fx.handover_image || fx.transition[1])
+  if (!t || fx.depth_source || fx.resolve_3d_source || fx.words_viewed || fx.handover_surface || fx.handover_image || fx.transition[1])
     return false;
   t->used_frame = g_frame;
   // A resolve's alias, or a texture the GPU wrote: BindTextureLocked checks nothing for them.

@@ -85,3 +85,18 @@
   - `GuestGetCurrentThreadId`: `0x8221EA98` (`816D0100 806B014C 4E800020`).
   - `VdGlobalDevice` pointer load in `sub_8223D700` (`CDevice_Initialize`): `0x8200068C` (title process) / `0x82000688` (non-title); `CriticalSection0/1` at `+15220` / `+15248`.
   - Core D3D matches (`0.80..1.00`): `CDevice_Initialize` `0x8223D700` (`0.93`), `D3DDevice_Swap` `0x8223B328` (`0.89`), `D3DDevice_DrawIndexedVertices` `0x8221A5E0` (`0.97`), `D3DDevice_DrawVertices` `0x82218F00` (`0.80`), `D3DDevice_Resolve` `0x822175D0` (`0.82`), `D3D_ClearF` `0x8221DC88` (`0.99`), `CDevice_KickOff` `0x8220D480` (`1.00`), `BlockOnFence` `0x822086E0` (`1.00`), plus `24` state/shader/resource helpers at `0.86..1.00`.
+
+
+---
+
+## 6. Switch `deko3d`-Only Bring-Up, Fixes & Phase 4 Optimization (2026-12-18)
+- **Renderer / Package (`W:\output\spacemarine-nx\`):**
+  - `spacemarine-nx.nro` (`108,010,180` B): `PLUME_DEKO3D=ON`, `REXGLUE_SWITCH_NVK=OFF` (`0` `libvulkan.a` references in `renut.map`), `BLUR_FPCR_ONE_MODE=ON`, `SASRT_HOT_IN_PLACE=ON`, `BANJO_SWITCH_LTO=ON` (4 jobs), UTF-8 NACP author `"Bánh Mì"`.
+  - `deko3d_shaders.bin` (`6,934,028` B): `1,407` precompiled DKSH variants (`0` `uam` compiles across 165 s `emu_opt1` combat run).
+  - Locked `1280×720` handheld with SMAA (`banjo_renut_smaa_after_ps = "6778C044744E2F27"`), `sasrt_gpu_clip_spec = false`, `banjo_deko3d_color_handover = true`, `blur_renut_wipe_overwritten = true`, and separate `startup.png` (`kSmStartupPng`, 4 s intro) vs `installer.png` (`kSmInstallerPng`, STFS Update/DLC installer).
+- **3D LUT Red/Blue Channel Swap Fix:**
+  - Fixed `SyncResolve2DTo3DLocked` (`app/src/renut_engine/gpu/render/textures.cpp`), `MaterialiseHandOverLocked` (`draw.cpp`), and `BindEffects::resolve_3d_source` / `RefreshBindingLocked` so `40F15684 (32×1024, swap=1) -> 40F142E0 (32×32×32, swap=0)` reconciles R/B channel order and is never clobbered back from stale guest RAM.
+- **CPU Bulk Localization:**
+  - `app/src/cpu/hot/localized_bulk.txt`: `286` bulk copies across 12 shards from 4 Switch combat ARM profiles + top PC combat hotspots.
+  - PC guard verification (`SASRT_HOT_GUARD_FORMS=ON`, `--banjo_cpu_verify=true`): `0 differences` across `18,583,124` compared calls (`51 of 286` reached), plus `0 differences` across `14,996,714` stack forwards.
+  - Post-opt `emu_opt1` combat: `35.35 fps (emulator)`, `10.23–12.18 ms/frame` render thread busy, Task Worker generated-code share reduced to `8.3%–9.5%`. Stock-clock Gate C verification requires real Switch hardware logs via `renut_ab.toml`.

@@ -404,3 +404,12 @@ Ports 1-43 are the first round: the universal fixes of the other ports' renderer
   bottom), and the GPU region leaves the CPU side a reserve (sasrt_region_cpu_reserve_mb, 160).
 - Port 272 (sasrt-nx 1.0.1): sasrt_dynamic_docked_start_top, off: docked dynamic resolution may start at its top.
 - Port 273 (sasrt-nx 1.0.1): a bad_alloc crash reason gets the heap's figures.
+
+
+---
+
+## `spacemarine-nx` Port Updates (2026-12-18)
+- Fixed `SyncResolve2DTo3DLocked` (`40F15684 -> 40F142E0` 3D Color Grading LUT) R/B channel mismatch (`view_swap_red_blue` reconciliation), added `MaterialiseHandOverLocked(src2d)` for `banjo_deko3d_color_handover = true`, and guarded `RefreshBindingLocked` via `BindEffects::resolve_3d_source` so resolved 3D LUTs are not clobbered by guest-RAM checks.
+- Disabled `sasrt_gpu_clip_spec` in Switch presets to eliminate diagonal vertex strips on `deko3d`.
+- Separated embedded 4 s splash (`app/assets_ui/startup.png` -> `kSmStartupPng` in `DrawIntro`) from Update/DLC installer art (`app/assets_ui/installer.png` -> `kSmInstallerPng` in `DrawInstalling`).
+- Merged `1,407` DKSH shader variants into `deko3d_shaders.bin` (`0` runtime `uam` compiles in combat) and localized `286` hot combat guest functions across 12 bulk shards (`0` PC guard differences across `18,583,124` calls; Switch built with `SASRT_HOT_IN_PLACE=ON` + `BANJO_SWITCH_LTO=ON`).

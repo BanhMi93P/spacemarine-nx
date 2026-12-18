@@ -766,10 +766,10 @@ void SmStartupDialog::DrawIntro(ImGuiIO& io) {
   rex::ui::ImmediateDrawer* immediate = immediate_drawer_ ? immediate_drawer_() : nullptr;
   if (!intro_tex_ && !intro_tex_tried_ && immediate) {
     intro_tex_tried_ = true;
-    if (sm_assets::kSmInstallerPngSize > 0) {
+    if (sm_assets::kSmStartupPngSize > 0) {
       int w = 0, h = 0;
       std::vector<uint8_t> rgba = rex::ui::DecodeImageRGBA(
-          sm_assets::kSmInstallerPng, sm_assets::kSmInstallerPngSize, w, h);
+          sm_assets::kSmStartupPng, sm_assets::kSmStartupPngSize, w, h);
       if (!rgba.empty() && w > 0 && h > 0) {
         intro_w_ = uint32_t(w);
         intro_h_ = uint32_t(h);

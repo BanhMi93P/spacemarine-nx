@@ -44,7 +44,14 @@ if ($Toml -and -not $inPlace -and (Test-Path $cache) -and
 }
 New-Item -ItemType Directory -Force $out | Out-Null
 $logs = Join-Path $sd "logs"
-if (Test-Path $logs) { Remove-Item -Recurse -Force $logs }
+$sdLogsRoot = Join-Path $data "sdcard\logs"
+$dekoLog = Join-Path $sd "deko3d.log"
+$rexStderr = Join-Path $data "sdcard\switch\rex_stderr.log"
+$rexProf = Join-Path $data "sdcard\switch\rex_profile.log"
+$banjoProf = Join-Path $data "sdcard\switch\banjo_profiler.log"
+if (Test-Path $logs) { Remove-Item -Recurse -Force $logs -ErrorAction SilentlyContinue }
+if (Test-Path $sdLogsRoot) { Remove-Item -Recurse -Force $sdLogsRoot -ErrorAction SilentlyContinue }
+Remove-Item $dekoLog, $rexStderr, $rexProf, $banjoProf -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $out "ryujinx_stdout.txt"), (Join-Path $out "ryujinx_stderr.txt") -ErrorAction SilentlyContinue
 # System dotnet is on PATH; only set DOTNET_ROOT if explicitly needed.
 $started = Get-Date
@@ -56,7 +63,14 @@ while ((Get-Date) -lt $deadline -and -not $p.HasExited) { Start-Sleep -Seconds 3
 if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force; Write-Output "stopped pid $($p.Id) after $Seconds s" }
 else { Write-Output "Ryujinx exited by itself (code $($p.ExitCode))" }
 Start-Sleep -Seconds 2
-if (Test-Path $logs) { Copy-Item -Recurse $logs (Join-Path $out "logs") -Force }
+$outLogs = Join-Path $out "logs"
+New-Item -ItemType Directory -Force $outLogs | Out-Null
+if (Test-Path $logs) { Copy-Item (Join-Path $logs "*") $outLogs -Recurse -Force }
+if (Test-Path $sdLogsRoot) { Copy-Item (Join-Path $sdLogsRoot "*") $outLogs -Recurse -Force }
+if (Test-Path $dekoLog) { Copy-Item $dekoLog (Join-Path $outLogs "deko3d.log") -Force }
+if (Test-Path $rexStderr) { Copy-Item $rexStderr (Join-Path $outLogs "rex_stderr.log") -Force }
+if (Test-Path $rexProf) { Copy-Item $rexProf (Join-Path $outLogs "rex_profile.log") -Force }
+if (Test-Path $banjoProf) { Copy-Item $banjoProf (Join-Path $outLogs "banjo_profiler.log") -Force }
 # Collect only top-level SD and sd/capturas PNGs (never recurse into game/ or Update/ junctions).
 $capDirs = @($sd, (Join-Path $sd "capturas")) | Where-Object { Test-Path $_ }
 foreach ($d in $capDirs) {

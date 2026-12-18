@@ -207,6 +207,7 @@ add_custom_command(
     OUTPUT "${SM_EMBEDDED_ASSETS_H}" "${SM_EMBEDDED_ASSETS_CPP}"
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/../tools/gen_embedded_assets.py"
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets_ui/installer.png"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets_ui/startup.png"
             "${CMAKE_CURRENT_SOURCE_DIR}/../tools/gen_embedded_assets.py"
     COMMENT "Generating embedded UI assets (sm_embedded_assets.{h,cpp})"
     VERBATIM
