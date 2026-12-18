@@ -360,10 +360,30 @@ REXCVAR_DEFINE_BOOL(banjo_renut_host_mips, true, "Banjo/Enhancements",
                     "1x): level 0 only, as at 1x and in handheld mode; the console log of 36z had it at 4 ms a docked "
                     "frame (\"resolve host mip levels\")");
 REXCVAR_DEFINE_INT32(banjo_renut_upscale_filter, 0, "Banjo/Enhancements",
-                     "The scaling of the 3D image from banjo_renut_render_height_* to the display's resolution "
-                     "(2026-10-21): 0 = bilinear (one sample a pixel: the cheapest; the user's choice, every config), "
-                     "1 = bicubic Catmull-Rom (five bilinear samples a pixel, sharper)")
-    .range(0, 1);
+                     "The scaling of the 3D image from banjo_renut_render_height_* to the display's resolution: "
+                     "0 = bilinear (default), 1 = bicubic Catmull-Rom, 2 = FSR 1 Full (EASU + RCAS), "
+                     "3 = nearest, 5 = FSR 1 Lite (EASU only), 6 = MAKO Scaler")
+    .range(0, 6);
+
+REXCVAR_DEFINE_BOOL(renut_mako_fast, true, "Banjo/Enhancements",
+                    "MAKO Scaler fast form: reconstructs the middle tap from the loaded 2x2 texels and falls back "
+                    "to bilinear in flat regions (renut_mako_flat).");
+
+REXCVAR_DEFINE_DOUBLE(renut_mako_sharpness, 0.8, "Banjo/Enhancements",
+                      "MAKO Scaler sharpening strength, 0.0 to 1.0 (0.8 default).")
+    .range(0.0, 1.0);
+
+REXCVAR_DEFINE_DOUBLE(renut_mako_flat, 1.0 / 32.0, "Banjo/Enhancements",
+                      "MAKO Scaler fast-mode flat contrast threshold.")
+    .range(0.0, 1.0);
+
+REXCVAR_DEFINE_DOUBLE(renut_fsr_sharpness, 0.2, "Banjo/Enhancements",
+                      "FSR 1 RCAS sharpness attenuation in stops (0.0 = max crisp, 0.2 = default, 2.0 = soft).")
+    .range(0.0, 2.0);
+
+REXCVAR_DEFINE_DOUBLE(renut_fsr_flat, 1.0 / 32.0, "Banjo/Enhancements",
+                      "FSR 1 EASU/RCAS flat contrast threshold.")
+    .range(0.0, 1.0);
 REXCVAR_DEFINE_INT32(banjo_renut_diag_smaa_compare_s, 0, "Banjo/Diagnostics",
                      "banjo_renut_smaa comparison pictures (2026-10-21): every N seconds the same frame's 3D image "
                      "before and after SMAA (the HUD not drawn yet) as capturas/smaa_NNN_off.tga and _on.tga next to "
@@ -1632,7 +1652,13 @@ void StatsGameFrame() {
                   "{} upscale, not exact): {} composites scaled up for the HUD, {} drawn at the display's resolution, "
                   "{} depth targets scaled up for 3D drawn after the composite, {} draws testing a smaller depth "
                   "target", heights, DisplayHeightDocked(),
-                  UpscaleFilter() ? "bicubic" : "bilinear", scaled, full, depth, kept);
+                  UpscaleFilter() == 6   ? (MakoFast() ? "MAKO fast" : "MAKO")
+                  : UpscaleFilter() == 2 ? "FSR 1 Full"
+                  : UpscaleFilter() == 5 ? "FSR 1 Lite"
+                  : UpscaleFilter() == 3 ? "nearest"
+                  : UpscaleFilter() == 1 ? "bicubic"
+                                         : "bilinear",
+                  scaled, full, depth, kept);
   }
   if (PushConstantsOn()) {
     REXLOG_INFO("[renut] pushed constants (banjo_deko3d_push_constants): {} draws, {:.1f} KB of float constants and "
@@ -1977,6 +2003,11 @@ int32_t RenderHeightHandheld() { return REXCVAR_GET(banjo_renut_render_height_ha
 int32_t RenderHeightDocked() { return REXCVAR_GET(banjo_renut_render_height_docked); }
 int32_t DisplayHeightDocked() { return REXCVAR_GET(banjo_renut_display_height_docked); }
 int UpscaleFilter() { return REXCVAR_GET(banjo_renut_upscale_filter); }
+bool MakoFast() { return REXCVAR_GET(renut_mako_fast); }
+float MakoSharpness() { return float(std::clamp(REXCVAR_GET(renut_mako_sharpness), 0.0, 1.0)); }
+float MakoFlat() { return float(std::clamp(REXCVAR_GET(renut_mako_flat), 0.0, 1.0)); }
+float FsrSharpnessStops() { return float(std::clamp(REXCVAR_GET(renut_fsr_sharpness), 0.0, 2.0)); }
+float FsrFlat() { return float(std::clamp(REXCVAR_GET(renut_fsr_flat), 0.0, 1.0)); }
 bool HostMipsOn() {
   static const bool on = REXCVAR_GET(banjo_renut_host_mips);
   return on;

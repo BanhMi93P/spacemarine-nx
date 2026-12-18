@@ -6,6 +6,7 @@
 #include "renut_engine/gpu/host_batch.h"  // blur-nx (2026-11-18, the Renut host batch)
 #include "renut_engine/gpu/render/smaa.h"
 #include "renut_engine/gpu/render/ui_scale.h"  // banjo-nx (2026-10-21, internal resolution)  // banjo-nx (2026-10-21): banjo_renut_smaa
+#include "renut_engine/gpu/sm_graphics_options.h"
 
 #include <algorithm>
 #include <array>
@@ -9680,8 +9681,6 @@ bool ConvertExportedStreamsLocked(VideoState &s, const GuestDevice &device, cons
     // (Deko3DOptions::freshComputeConstants): the wait drops that cache alone, not the texture and constant caches.
     if (IsDeko3D() && sasrt::gpu_round::On(sasrt::gpu_round::kConvertLeadData)) {
       banjo::renut_gpu::record::BufferWait(cmd, plume::Deko3DGlobalDataInvalidate, true);
-      sasrt::gpu_round::Count(sasrt::gpu_round::kConvertLeadData);
-    } else
 #endif
       cmd->barriers(plume::RenderBarrierStage::COMPUTE, barriers, barrier_count);
   }
@@ -11449,7 +11448,8 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
   // control) and the depth control may have changed.
   const bool targets_changed = (fields & kFieldTargets) || f.surface_epoch != SurfaceEpochLocked() ||
                                (f.targets.depth_dropped && (fields & kFieldViewPackets));
-  if (cfg.draw_log || cfg.census || banjo::renut_gpu::ResolveTraceOn() || g_dump_fetch)
+  if (cfg.draw_log || cfg.census || banjo::renut_gpu::ResolveTraceOn() || g_dump_fetch ||
+      sm_gfx::AnyDrawHookActive())
     return FastMiss(kFastDiag);
   const bool verify = cfg.verify;
   auto &s = State();
@@ -13429,6 +13429,25 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
   auto *vs = FindShaderLocked(vs_va, RecordKind::VertexShader);
   const u32 declaration_va = device.U32(d3d::kDeviceOffsetVertexDeclaration);
   auto *ps = FindShaderLocked(device.U32(d3d::kDeviceOffsetPixelShader), RecordKind::PixelShader);
+  if (ps && sm_gfx::AnyDrawHookActive()) {
+    if (const uint64_t alt_ps = sm_gfx::RemapShadowPs(ps->hash)) {
+      static auto &remapped_ps = *new std::unordered_map<uint64_t, std::unique_ptr<ShaderRecord>>();
+      auto it = remapped_ps.find(alt_ps);
+      if (it == remapped_ps.end()) {
+        if (const ShaderCacheEntry *entry = FindShaderEntry(alt_ps)) {
+          auto rec = std::make_unique<ShaderRecord>();
+          rec->kind = RecordKind::PixelShader;
+          rec->self_va = u32(alt_ps ^ (alt_ps >> 32)) | 1u;
+          rec->hash = alt_ps;
+          rec->entry = entry;
+          if (GetHostShader(rec.get()))
+            it = remapped_ps.emplace(alt_ps, std::move(rec)).first;
+        }
+      }
+      if (it != remapped_ps.end() && it->second && it->second->host)
+        ps = it->second.get();
+    }
+  }
   // Without a declaration set, the shader fetches as D3DVertexShader_Bind
   // bound it, or else as its own vfetches describe (bundle meshes).
   const VertexDeclarationRecord *declaration = nullptr;
@@ -13717,6 +13736,41 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
   // show 00708734, 00700040 and 00700060 only.
   if (targets.depth && targets.color_count && targets.depth->scale != targets.scale)
     DropSmallerDepth(device, targets, vs->hash, ps ? ps->hash : 0);
+  if (sm_gfx::AnyDrawHookActive()) {
+    const bool is_depth_only_shadow =
+        targets.color_count == 0 && targets.depth && targets.depth->width == targets.depth->height &&
+        (targets.depth->width == 512 || targets.depth->width == 768 || targets.depth->width == 800 ||
+         targets.depth->width == 1024);
+    bool is_skinned = false;
+    if (declaration) {
+      for (const GuestVertexElement &el : declaration->elements) {
+        if (el.Usage == 1 || el.Usage == 2) {
+          is_skinned = true;
+          break;
+        }
+      }
+    }
+    const bool depth_test_on = (u32(device.dev().m_ControlPacket.DepthControl) & 2u) != 0;
+    const u32 prim_count = call.count / 3;
+    const sm_gfx::DrawAction action = sm_gfx::EvaluateDraw(
+        ps ? ps->hash : 0, is_depth_only_shadow, targets.width, targets.height, targets.color_count > 0,
+        targets.depth != nullptr, depth_test_on, is_skinned, prim_count);
+    if (action == sm_gfx::DrawAction::Skip)
+      return true;
+    if (action == sm_gfx::DrawAction::ClearBlack || action == sm_gfx::DrawAction::ClearWhite) {
+      if (targets.color_count > 0 && BindTargets(targets)) {
+        const float v = (action == sm_gfx::DrawAction::ClearWhite) ? 1.0f : 0.0f;
+        const plume::RenderColor clear_color(v, v, v, v);
+        const plume::RenderRect host_rect =
+            ScaleRect(plume::RenderRect(0, 0, int32_t(targets.width), int32_t(targets.height)), targets.scale);
+        s.command_list->clearColor(0, clear_color, &host_rect, 1);
+        ++targets.colors[0]->writes;
+        targets.colors[0]->write_seq = ++g_surface_write_seq;
+        targets.colors[0]->clear_known = false;
+      }
+      return true;
+    }
+  }
   // banjo-nx (2026-10-20, NOT exact, banjo_renut_fur_shells = N > 1, the user's call): the fur family's meshes are drawn
   // once a shell, shell by shell (each shell draws every part of the body: RenderDoc of Ryujinx shows the same four
   // parts repeating); of each part's draws in a frame (the same shaders and index range) every Nth is drawn, the first

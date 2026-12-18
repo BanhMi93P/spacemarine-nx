@@ -31,6 +31,7 @@
 #include <functional>
 #include "renut_engine/gpu/render/draw.h"
 #include "renut_engine/gpu/render/graphics_options.h"
+#include "renut_engine/gpu/sm_graphics_options.h"
 #include "renut_engine/gpu/backend/video.h"
 #include "renut_engine/gpu/backend/video_internal.h"
 
@@ -2954,6 +2955,10 @@ uint32_t SamplerSlotUncached(const TextureFetch &fetch, RenderScale lod_scale) {
   desc.minLOD = float(fetch.MinMipLevel());
   desc.maxLOD = fetch.MipFilter() == TextureFilter::BaseMap ? float(fetch.MinMipLevel())
                                                             : float(fetch.MaxMipLevel());
+  if (sm_gfx::HalfTextureMipsOn() && lod_scale.code == 0 &&
+      fetch.MipFilter() != TextureFilter::BaseMap && fetch.MaxMipLevel() > fetch.MinMipLevel()) {
+    desc.minLOD = std::min(desc.maxLOD, std::max(desc.minLOD, 1.0f));
+  }
   desc.mipLODBias = float(fetch.LodBias()) / 32.0f;  // MipMapLodBias stores bias * 32
   // A resolve destination with host levels (HostTexture::extra_levels) has
   // the guest's one level: a filtered fetch reaches the host level whose

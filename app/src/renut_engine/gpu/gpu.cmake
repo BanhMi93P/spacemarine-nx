@@ -78,7 +78,7 @@ endif()
 # g_<stem>_spirv / g_<stem>_dxil.
 function(renut_host_shader TARGET STEM PROFILE)
     set(src "${RENUT_GPU_DIR}/shaders/host/${STEM}.hlsl")
-    file(GLOB host_includes "${RENUT_GPU_DIR}/shaders/host/*.hlsli")
+    file(GLOB host_includes "${RENUT_GPU_DIR}/shaders/host/*.hlsli" "${RENUT_GPU_DIR}/shaders/host/ffx/*.h")
 
     set(formats spirv)
     if(WIN32)
@@ -271,6 +271,7 @@ function(renut_gpu_setup TARGET)
         ${RENUT_GPU_DIR}/render/fetch_filters.cpp  # renut-ultimate (2026-11-16, port 145): tw2de_nx's
         ${RENUT_GPU_DIR}/render/format.cpp
         ${RENUT_GPU_DIR}/render/graphics_options.cpp
+        ${RENUT_GPU_DIR}/sm_graphics_options.cpp
         ${RENUT_GPU_DIR}/render/pipeline.cpp
         ${RENUT_GPU_DIR}/render/shader_library.cpp
         ${RENUT_GPU_DIR}/render/smaa.cpp  # banjo-nx (2026-10-21)
@@ -311,6 +312,10 @@ function(renut_gpu_setup TARGET)
     # banjo-nx (2026-10-21, internal resolution): the 3D image scaled to the display's resolution (render/ui_scale.cpp).
     renut_host_shader(${TARGET} ui_upscale_ps ps_6_0)
     renut_host_shader(${TARGET} ui_upscale_bicubic_ps ps_6_0)
+    renut_host_shader(${TARGET} ui_upscale_mako_ps ps_6_0)
+    renut_host_shader(${TARGET} ui_upscale_mako_fast_ps ps_6_0)
+    renut_host_shader(${TARGET} fsr_easu_ps ps_6_0)
+    renut_host_shader(${TARGET} fsr_rcas_ps ps_6_0)
     renut_host_shader(${TARGET} ui_depth_upscale_ps ps_6_0)
     renut_host_shader(${TARGET} rectangle_list_gs gs_6_0)
     renut_host_shader(${TARGET} point_sprite_gs gs_6_0)

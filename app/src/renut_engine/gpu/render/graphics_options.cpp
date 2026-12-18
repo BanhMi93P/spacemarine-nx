@@ -12,6 +12,7 @@
 #include "renut_engine/gpu/backend/backend.h"
 #include "renut_engine/gpu/guest/widescreen.h"
 #include "renut_engine/gpu/render/format.h"
+#include "renut_engine/gpu/sm_graphics_options.h"
 
 REXCVAR_DEFINE_STRING(renut_shadow_resolution, "Resolution", "Nuts&Bolts/Graphics",
                       "Shadow map resolution, as a multiple of the console's: Resolution follows "
@@ -120,9 +121,9 @@ namespace renut::gpu {
 
 namespace {
 
-// D3DFORMAT low bits of D3DFMT_D24S8 (the shadow maps; the scene's depth is
-// D24FS8).
+// D3DFORMAT low bits of D3DFMT_D24S8 / D3DFMT_D24FS8 (shadow maps).
 constexpr u32 kFormatD24S8 = 22;
+constexpr u32 kFormatD24FS8 = 23;
 // The SSAO targets' EDRAM base (sub_8232E488).
 constexpr u32 kAmbientOcclusionEdramBase = 1864;
 // The game's screen height (widescreen.h).
@@ -131,8 +132,9 @@ constexpr u32 kGuestScreenHeight = 720;
 bool IsShadowMap(const d3d::SurfaceDesc &desc, u32 width, u32 height) {
   if (width != height)
     return false;
-  if ((u32(desc.Format) & 0x3F) == kFormatD24S8)
-    return width == 512 || width == 768 || width == 1024;
+  const u32 fmt = u32(desc.Format) & 0x3F;
+  if (fmt == kFormatD24S8 || fmt == kFormatD24FS8)
+    return width == 512 || width == 768 || width == 800 || width == 1024;
   // The local lights' depth, converted for their atlas.
   return !d3d::IsDepthFormat(desc.Format) && width == 512 &&
          GpuColorFormat((u32(desc.ColorInfo) >> 16) & 0xF) == GpuColorFormat::Fmt16_16_Float;
@@ -177,7 +179,10 @@ Latched g_latched;
 
 } // namespace
 
-void LatchGraphicsOptionsLocked() {
+bool LatchGraphicsOptionsLocked() {
+  static bool latched_once = false;
+  const bool prev_high = g_latched.high_precision_post;
+  const bool sm_changed = sm_gfx::Latch();
   const std::string &shadows = REXCVAR_GET(renut_shadow_resolution);
   g_latched.shadow_follows_resolution = shadows == "Resolution" || shadows.empty();
   g_latched.shadow_scale = {};
@@ -196,6 +201,10 @@ void LatchGraphicsOptionsLocked() {
   const int anisotropy = std::atoi(REXCVAR_GET(renut_anisotropic_filtering).c_str());
   g_latched.min_anisotropy = anisotropy >= 2 ? uint32_t(anisotropy) : 1;
   g_latched.high_precision_post = REXCVAR_GET(renut_post_process_precision) != "Game";
+  const bool high_changed = latched_once && (prev_high != g_latched.high_precision_post);
+  const bool result = latched_once ? (sm_changed || high_changed) : false;
+  latched_once = true;
+  return result;
 }
 
 RenderScale SurfaceRenderScale(const d3d::SurfaceDesc &desc, RenderScale resolution) {
@@ -203,8 +212,11 @@ RenderScale SurfaceRenderScale(const d3d::SurfaceDesc &desc, RenderScale resolut
     return resolution;  // multisampled: the scene's
   const u32 width = d3d::SurfaceWidth(desc.Size);
   const u32 height = d3d::SurfaceHeight(desc.Size);
-  if (IsShadowMap(desc, width, height))
+  if (IsShadowMap(desc, width, height)) {
+    if (IsDeko3D())
+      return sm_gfx::ShadowScaleForSize(width);
     return g_latched.shadow_follows_resolution ? resolution : g_latched.shadow_scale;
+  }
   if (g_latched.full_ambient_occlusion && IsAmbientOcclusion(desc, width, height))
     return resolution.Times(2);
   if (IsPostProcessBuffer(desc, width, height))

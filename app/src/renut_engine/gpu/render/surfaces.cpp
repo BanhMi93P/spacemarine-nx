@@ -567,7 +567,8 @@ RenderScale ResolutionScale() {
 }
 
 void LatchResolutionScaleLocked() {
-  LatchGraphicsOptionsLocked();
+  if (LatchGraphicsOptionsLocked())
+    ++g_surface_epoch;
   // blur-nx (2026-11-18, the game menu: MSAA at once): the level once a frame; a change makes the MSAA targets anew (their
   // key has it), the old ones retired as idle targets are.
   if (const uint32_t level = banjo::renut_gpu::MsaaLevel(); level != g_msaa_latched) {
