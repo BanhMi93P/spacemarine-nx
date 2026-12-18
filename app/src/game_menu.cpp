@@ -417,14 +417,14 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   // blur-nx (2026-11-18, the user: "make 4 core mode an option ... on by default and a warning that it is highly
   // reccomended to be left on").
   add(T_FOURCORE, "four_core_mode", true, on_off(), 0, Tr(H_FOURCORE));
-  add(T_XBOXLAYOUT, "input_xbox_layout", false, on_off(), 0, Tr(H_XBOXLAYOUT));
+  add(T_XBOXLAYOUT, "input_xbox_layout", false, on_off(), 1, Tr(H_XBOXLAYOUT));
   add(T_SIDEWAYS, "input_joycon_sideways", false, on_off(), 0, Tr(H_SIDEWAYS));
   add(T_SIDEWAYS_STICK, "input_joycon_sideways_stick", false, on_off(), 0, Tr(H_SIDEWAYS_STICK));
   // blur-nx (2026-11-18, the user: "add an option to the config please exposed to the user to change the button config
   // combo to open the menu"): input_menu_combo; any other set in the file shows as it is written.
   add(T_MENUBUTTONS, "input_menu_combo", false,
-      {Q("A+B+X+Y+L+R", "A+B+X+Y+L+R"), Q("L+R+(-)", "L+R+MINUS"), Q("L+R+(+)", "L+R+PLUS"),
-       Q("ZL+ZR+(-)", "ZL+ZR+MINUS"), Q(Tr(C_STICKS), "LSTICK+RSTICK")},
+      {Q("(+)+(-)", "PLUS+MINUS"), Q("A+B+X+Y+L+R", "A+B+X+Y+L+R"), Q("L+R+(-)", "L+R+MINUS"),
+       Q("L+R+(+)", "L+R+PLUS"), Q("ZL+ZR+(-)", "ZL+ZR+MINUS"), Q(Tr(C_STICKS), "LSTICK+RSTICK")},
       0, TrS(H_MENUBUTTONS, file.c_str()));
   // blur-nx (2026-11-18, the user's requests): the menu's colour and font, both at once.
   add(T_MENUCOLOR, "menu_color", false,
@@ -519,6 +519,9 @@ std::string CurrentRaw(const Setting& s) {
   if (s.key == "frame_cap") {
     const int fps = BlurFrameCapNow();
     return fps <= 0 ? "Off" : std::to_string(fps);
+  }
+  if (s.key == "renut_gpu_profile") {
+    return rex::cvar::Query<double>("renut_gpu_profile") > 0.5 ? "10.0" : "0.0";
   }
   return rex::cvar::GetFlagByName(s.key);
 }
@@ -662,7 +665,7 @@ GameMenuDialog::GameMenuDialog(rex::ui::ImGuiDrawer* drawer, std::filesystem::pa
       config_path_(std::move(config_path)),
       runtime_(std::move(runtime)),
       immediate_drawer_(std::move(immediate_drawer)) {
-  rex::ui::RegisterBind("bind_game_menu", "F8", "Open or close the game menu (A+B+X+Y+L+R on the Switch)",
+  rex::ui::RegisterBind("bind_game_menu", "F8", "Open or close the game menu (hold + and - on the Switch)",
                         [this] { Toggle(); });
 }
 

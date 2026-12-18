@@ -33,5 +33,17 @@
 | `emu_rb_handover` | Unlocalized, `color_handover=true`, X/Y melee | `31.61–31.93 fps` (`emulator`) | `10.06–10.82 ms/f` | `0` |
 | `emu_opt1` | **286 in-place + LTO, `color_handover=true`, 1,407 DKSH** | **`30.50–35.35 fps` (`emulator`)** | **`10.23–12.18 ms/f`** | **`0` (`735` DKSH hits)** |
 
-## Real Hardware Verification Next Step
-Deploy `W:\output\spacemarine-nx\` to `sdmc:/switch/spacemarine-nx/`, temporarily rename `renut_ab.toml` to `spacemarine-nx.toml`, play combat at handheld stock clock, and collect `logs/spacemarine_switch.log` + `sdmc:/switch/rex_profile.log` (and optionally `banjo_profiler.log`) for Gate C confirmation and any hardware-specific hand-written ARM natives.
+## Real-Switch Hardware Telemetry (`2a62b059`, 1280×720 Handheld Stock Clocks)
+Captured on real Nintendo Switch hardware (`CPU 1020 MHz`, `GPU 460.8 MHz`, `EMC 1331.2 MHz`, 4 cores `0xF`, HOS 21.0.0+ TLS `0x180`, ~2.5 min session, **0 crashes**, **`uam 0 compiles`**, `533` DKSH cache hits, core 3 `23%–38%` idle):
+- **Menus / Light Scenes:** `38.5 – 55.2 fps` (GPU `3.9 – 22.5 ms/f`, RT `2.4 – 7.3 ms/f`).
+- **Intro / Cutscenes:** `24.5 – 31.8 fps` (GPU `27.1 – 38.5 ms/f`, RT `7.3 – 9.3 ms/f`).
+- **Heavy Gameplay / Combat (intervals 09–13):** **`13.87 – 19.1 fps`** (mean `56.3 – 72.2 ms/f`, 1% low `5.6 – 8.3 fps`).
+  - **#1 Bottleneck — GPU (`51.17 – 55.74 ms/f` at `460.8 MHz`):** `1,257 – 2,492` draws/f, `44.8 – 47.1` fragment barriers/f (`43.8 – 46.7` invalidating GPU texture caches), `5.0` depth decompresses/f at bind, `colour hand-over` drew `2,650` resolves after all (`344` destinations remade for `another host format`).
+  - **#2 Bottleneck — CPU Cores 0–2 (`~270%–295% / 300%`):** `XThreadA8C10F40` (`48.3–51.2%`), `Main XThread` (`34.2–37.5%`), `SimulationThread` (`32.7–42.0%`), `Task worker 0/1/2` (`29.8–35.1%` each), Renut RT (`27.8–31.1%`, `15.92–23.59 ms/f`), `XMA Decoder` (`8.5%` on cores 0–2).
+  - **XMA Lock Contention & I/O Stalls:** `15,738` kicks / `15,731` locks per 10 s (`428.5 ms/10s` on calling guest threads); `203` `[io] SLOW:` lines on synchronous SD logging (`log_file_writer = false`) and `speech_01.pck` rereads (`range-cache 0%` with 256 KB floor; `1,108 MB` heap free).
+
+## Round-2 Optimizations & UX Changes Applied (Zero Visual Downgrade)
+- **Switch Controls & Settings/Debug Menu:** `input_xbox_layout = false` (Switch letter layout: `A↔B`, `X↔Y` swapped vs Xbox layout), `input_menu_combo = "PLUS+MINUS"` with a `400 ms` hold threshold (`switch_input_driver.cpp`), `+`&`-` suppressed while held together, live `banjo_show_fps` toggle (`Fps.h`), and custom `sm::RegisterGameMenuRows` (`app/src/sm_game_menu.h`) exposing **FPS Overlay**, **CPU/GPU Profiler**, **GPU Pass Profiler** (`renut_gpu_profile`), **GPU Tiled Cache**, **Lazy Depth Decompress**, **XMA Lock-Free**, **Log Level**, and **Skip Startup Splash**.
+- **GPU & Render Thread (Pixel-Identical):** `sasrt_gpu_tiled_cache = true`, `sasrt_gpu_lazy_depth_resolve = true`, `sasrt_gpu_vs_input_mask = false`, `banjo_renut_stream_redeem = false`.
+- **CPU, Audio & SD I/O (Zero Quality Loss):** `audio_xma_kick_without_lock = true`, `audio_xma_kick_wake_idle_only = true`, `banjo_system_core_xma = true`, `audio_switch_pump_pairs = true`, `masseffect_io_ranges_min_kb = 16`, `masseffect_io_ranges_mb = 96`, `rex_io_ranges_auto_off_mb = 0`, `log_file_writer = true` (async writer).
+- **Retest on Switch:** User to test `spacemarine-nx.nro` + `spacemarine-nx.toml` directly on real Switch hardware (`sdmc:/switch/spacemarine-nx/`), optionally enabling **GPU Pass Profiler (`10s`)** in the `PLUS+MINUS` Debug menu to collect per-pass GPU timings for Round 3.

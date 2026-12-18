@@ -41,7 +41,7 @@
 // made for, the bottom button (B on Switch controllers) acts as A, the right one (A) as B, the left one (Y) as X and
 // the top one (X) as Y. false = by letter (the Switch's A acts as A), as in other Switch games. It applies at once;
 // the settings menu reads it too (window_switch.cpp). input_p1_* ... input_p4_* below override single buttons.
-REXCVAR_DEFINE_BOOL(input_xbox_layout, true, "Input",
+REXCVAR_DEFINE_BOOL(input_xbox_layout, false, "Input",
                     "Face buttons by position, as on an Xbox 360 pad (the bottom button, B, acts as A). "
                     "false = by letter: the Switch's A acts as A");
 
@@ -77,10 +77,10 @@ REX_INPUT_MAP_CVARS(p4, "Player 4");
 
 // blur-nx (2026-11-18, the user: "add an option to the config please exposed to the user to change the button config
 // combo to open the menu"): the game menu's buttons (DispatchMenuShortcuts), and the gate in Poll follows them.
-REXCVAR_DEFINE_STRING(input_menu_combo, "A+B+X+Y+L+R", "Input",
+REXCVAR_DEFINE_STRING(input_menu_combo, "PLUS+MINUS", "Input",
                       "The Switch buttons that open the game menu, held together: two or more of A B X Y L R ZL ZR PLUS "
                       "MINUS LSTICK RSTICK UP DOWN LEFT RIGHT SL SR, joined by + (for example \"L+R+MINUS\"). A name "
-                      "not known, or a single button, keeps A+B+X+Y+L+R. While two or more of its L, R, ZL and ZR are "
+                      "not known, or a single button, keeps PLUS+MINUS. While two or more of its L, R, ZL and ZR are "
                       "held, its other buttons do not reach the game");
 
 // Single Joy-Cons (one per player, for multiplayer) are held sideways: the system is told so (it then turns the
@@ -452,6 +452,8 @@ struct SwitchInputDriver::Slot {
   uint64_t menu_shortcuts = 0;
   // Port 206 (sims3-nx's): ZL and ZR seen during the current L+R hold (the two trigger shortcuts below).
   uint64_t trigger_seen = 0;
+  int64_t game_menu_held_since_ms = 0;
+  bool game_menu_fired = false;
 
   // Keystroke synthesis, per pad rather than per guest user.
   uint64_t key_buttons = 0;
@@ -670,9 +672,9 @@ X_STATUS SwitchInputDriver::Setup() {
   BuildButtonTables();
   // blur-nx (2026-11-18): the game menu's buttons.
   if (!SetGameMenuCombo(REXCVAR_GET(input_menu_combo))) {
-    REXLOG_WARN("input_menu_combo = \"{}\": not two or more known buttons; A+B+X+Y+L+R",
+    REXLOG_WARN("input_menu_combo = \"{}\": not two or more known buttons; PLUS+MINUS",
                 REXCVAR_GET(input_menu_combo));
-    SetGameMenuCombo("A+B+X+Y+L+R");
+    SetGameMenuCombo("PLUS+MINUS");
   }
   hidPermitVibration(true);
   initialized_ = true;
@@ -876,6 +878,8 @@ void SwitchInputDriver::Poll(size_t index) {
     const uint64_t first = combo & kHeldFirst;
     if (std::popcount(first) >= 2 && (held & first) == first)
       held &= ~(combo & ~first);
+    else if (combo != 0 && (held & combo) == combo)
+      held &= ~combo;
   }
   X_INPUT_GAMEPAD gamepad{};
   ButtonTable table;  // blur-nx (2026-11-18): a copy (the game menu may rebuild the maps meanwhile)
@@ -1031,27 +1035,40 @@ void SwitchInputDriver::DispatchMenuShortcuts(Slot& slot, uint64_t held) {
   const uint64_t kBitGameMenu = uint64_t(1) << 10;
   const uint64_t kGameMenu = g_game_menu_combo.load(std::memory_order_relaxed);  // input_menu_combo
   const bool game_menu_now = kGameMenu != 0 && (held & kGameMenu) == kGameMenu;
-  const bool game_menu_before = (slot.menu_shortcuts & kBitGameMenu) != 0;
+  // Require a brief hold (400 ms) for PLUS+MINUS so quick taps of Start or Back do not misfire.
+  constexpr uint64_t kPlusMinus = HidNpadButton_Plus | HidNpadButton_Minus;
+  const int64_t hold_ms = (kGameMenu == kPlusMinus) ? 400 : 0;
   // Port 182 (from blur-nx, its b3108d23 of 2026-11-18; RR6's finding in Ryujinx with three pads connected): one press
   // of the combo seen by several slots at once (the same buttons on more than one pad) sent F8 once per slot in the same
-  // millisecond, and the menu opened and closed again. One dispatch per 500 ms across all slots: a press of the six
+  // millisecond, and the menu opened and closed again. One dispatch per 500 ms across all slots: a press of the
   // buttons is one.
   static std::atomic<int64_t> game_menu_last_ms{INT64_MIN / 2};
   const int64_t game_menu_now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                                        std::chrono::steady_clock::now().time_since_epoch())
                                        .count();
-  int64_t game_menu_prev_ms = game_menu_last_ms.load(std::memory_order_relaxed);
-  if (game_menu_now && !game_menu_before && game_menu_now_ms - game_menu_prev_ms >= 500 &&
-      game_menu_last_ms.compare_exchange_strong(game_menu_prev_ms, game_menu_now_ms, std::memory_order_relaxed)) {
-    auto press = [] {
-      rex::ui::KeyEvent keystroke(nullptr, rex::ui::VirtualKey::kF8, 1, false, false, false, false, false);
-      rex::ui::ProcessKeyEvent(keystroke);
-    };
-    rex::ui::Window* const window = window_ui_.load(std::memory_order_acquire);
-    if (!window || !window->app_context().CallInUIThread(press)) {
-      press();
+  if (game_menu_now) {
+    if (slot.game_menu_held_since_ms == 0) {
+      slot.game_menu_held_since_ms = game_menu_now_ms;
     }
-    REXLOG_INFO("menu shortcut: the game menu (input_menu_combo)");
+    if (!slot.game_menu_fired && (game_menu_now_ms - slot.game_menu_held_since_ms >= hold_ms)) {
+      int64_t game_menu_prev_ms = game_menu_last_ms.load(std::memory_order_relaxed);
+      if (game_menu_now_ms - game_menu_prev_ms >= 500 &&
+          game_menu_last_ms.compare_exchange_strong(game_menu_prev_ms, game_menu_now_ms, std::memory_order_relaxed)) {
+        auto press = [] {
+          rex::ui::KeyEvent keystroke(nullptr, rex::ui::VirtualKey::kF8, 1, false, false, false, false, false);
+          rex::ui::ProcessKeyEvent(keystroke);
+        };
+        rex::ui::Window* const window = window_ui_.load(std::memory_order_acquire);
+        if (!window || !window->app_context().CallInUIThread(press)) {
+          press();
+        }
+        REXLOG_INFO("menu shortcut: the game menu (input_menu_combo)");
+      }
+      slot.game_menu_fired = true;
+    }
+  } else {
+    slot.game_menu_held_since_ms = 0;
+    slot.game_menu_fired = false;
   }
   slot.menu_shortcuts =
       game_menu_now ? (slot.menu_shortcuts | kBitGameMenu) : (slot.menu_shortcuts & ~kBitGameMenu);
