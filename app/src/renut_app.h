@@ -18,6 +18,8 @@
 // katamari-nx: N&B's title update is not part of this port (Beautiful Katamari has no title update in the user's
 // files). The DLC installer is (2026-10-31, the user's 16 DLC packages): reNut upstream's, game-agnostic.
 #include "renut_engine/dlc_install.h"
+#include "sm_startup_overlay.h"
+#include <rex/runtime.h>
 #include "profiler/profiler.h"
 #include "profiler/profiler_overlay.h"
 #include "game_menu.h"  // blur-nx (2026-11-18): the game menu (A+B+X+Y+L+R, F8)
@@ -119,6 +121,8 @@ public:
         // asks for no ImGui frame while closed (WantsFrame), so the drawer builds none for it then.
         game_menu_ = std::make_unique<blur::GameMenuDialog>(drawer, config_path(), [this] { return runtime(); },
                                                             [this] { return immediate_drawer(); });
+        startup_dialog_ = std::make_unique<sm::SmStartupDialog>(
+            drawer, [this] { return immediate_drawer(); });
 #if !REX_PLATFORM_SWITCH
         path_wizard_ = new PathSetupWizard(drawer);
         drawer->AddDialog(path_wizard_);
@@ -255,6 +259,10 @@ public:
         // ImGui::IsAnyMouseDown (~GameMenuDialog -> ~ImGuiDialog -> ImGuiDrawer::ClearInput). The game menu first, as
         // Peggle's fix; the overlays the same way. OnDestroy runs this on the UI thread, where the overlay pump records
         // them (app_integration.cpp); port 159's close path runs it on a worker while the UI thread waits for it.
+        if (startup_dialog_) {
+            startup_dialog_->Stop();
+            startup_dialog_.reset();
+        }
         game_menu_.reset();
         profiler_dialog_.reset();
         fps_dialog_.reset();
@@ -302,6 +310,7 @@ public:
                 paths.update_data_root = upd_lower;
             }
         }
+        ResolveUpdateDataRoot(paths);
         renut::dlc::SetUserDataRoot(paths.user_data_root);  // the folder the DLC installer checks for installed ones
     }
 
@@ -311,23 +320,39 @@ public:
         std::function<void(rex::PathConfig)> resume) override
     {
         StartRenutRenderer();
+        auto run_startup = [this, resume](rex::PathConfig resolved) {
+            ResolveUpdateDataRoot(resolved);
+            renut::dlc::SetUserDataRoot(resolved.user_data_root);
+            if (!startup_dialog_) {
+                app_context().CallInUIThreadDeferred(
+                    [resume, resolved = std::move(resolved)]() mutable { resume(std::move(resolved)); });
+                return;
+            }
+            startup_dialog_->Begin(
+                resolved,
+                [this, resume](rex::PathConfig final_paths) {
+                    app_context().CallInUIThreadDeferred([resume, final_paths = std::move(final_paths)]() mutable {
+                        renut::dlc::SetUserDataRoot(final_paths.user_data_root);
+                        resume(std::move(final_paths));
+                    });
+                },
+                [this] { app_context().QuitFromUIThread(); });
+        };
         // renut-ultimate (port 69, 2026-11-10, blur-nx): with no saved paths, a game folder given on the command line or
         // in the toml (or the game_root next to the executable) that holds default.xex is used as given, with no wizard.
         // Before, a new port's first PC run waited for a click on the path dialog, which looked like a hang right after
         // the swapchain was made. Saved paths still come first, as the wizard takes them (a player's own folders).
         std::error_code given_ec;
         const bool given = !defaults.game_data_root.empty() &&
-                           std::filesystem::is_regular_file(defaults.game_data_root / "default.xex", given_ec) &&
+                           (std::filesystem::is_regular_file(defaults.game_data_root / "Default.xex", given_ec) ||
+                            std::filesystem::is_regular_file(defaults.game_data_root / "default.xex", given_ec)) &&
                            !PathConfigStore::TryLoad(app_name_);
         if (!path_wizard_ || given) {
-            // katamari-nx (2026-11-01): banjo_renderer = "emulated" creates no app dialogs (OnCreateDialogs), so no
-            // wizard: the paths as given (the command line / the toml).
-            renut::dlc::SetUserDataRoot(defaults.user_data_root);
-            return rex::ReXApp::OnFinalizePaths(defaults, std::move(resume));
+            run_startup(defaults);
+            return std::nullopt;
         }
-        path_wizard_->Init(app_name_, defaults, [resume](rex::PathConfig resolved) {
-            renut::dlc::SetUserDataRoot(resolved.user_data_root);
-            resume(resolved);
+        path_wizard_->Init(app_name_, defaults, [run_startup](rex::PathConfig resolved) {
+            run_startup(std::move(resolved));
             });
         return std::nullopt;
     }
@@ -337,11 +362,47 @@ public:
         std::function<void(rex::PathConfig)> resume) override
     {
         StartRenutRenderer();
-        return rex::ReXApp::OnFinalizePaths(defaults, std::move(resume));
+        rex::PathConfig resolved = defaults;
+        ResolveUpdateDataRoot(resolved);
+        if (!startup_dialog_) {
+            return rex::ReXApp::OnFinalizePaths(resolved, std::move(resume));
+        }
+        renut::dlc::SetUserDataRoot(resolved.user_data_root);
+        startup_dialog_->Begin(
+            resolved,
+            [this, resume](rex::PathConfig final_paths) {
+                app_context().CallInUIThreadDeferred([resume, final_paths = std::move(final_paths)]() mutable {
+                    renut::dlc::SetUserDataRoot(final_paths.user_data_root);
+                    resume(std::move(final_paths));
+                });
+            },
+            [this] { app_context().QuitFromUIThread(); });
+        return std::nullopt;
     }
 #endif
 
 private:
+    static void ResolveUpdateDataRoot(rex::PathConfig& paths) {
+        if (!paths.update_data_root.empty()) return;
+        const std::string upd_cvar = REXCVAR_GET(update_data_root);
+        if (!upd_cvar.empty()) {
+            paths.update_data_root = upd_cvar;
+            return;
+        }
+        const auto folder = rex::filesystem::GetExecutableFolder();
+        if (folder.empty()) return;
+        std::error_code uec;
+        for (const char* uname : {"update", "Update"}) {
+            const auto cand = folder / uname;
+            if (std::filesystem::is_regular_file(cand / "Default.xexp", uec) ||
+                std::filesystem::is_regular_file(cand / "default.xexp", uec)) {
+                paths.update_data_root = cand;
+                return;
+            }
+            uec.clear();
+        }
+    }
+
     std::string      app_name_;
 #if !REX_PLATFORM_SWITCH
     PathSetupWizard* path_wizard_ = nullptr;
@@ -350,4 +411,5 @@ private:
     std::unique_ptr<FpsOverlayDialog> fps_dialog_;
     std::unique_ptr<ProfilerOverlayDialog> profiler_dialog_;
     std::unique_ptr<blur::GameMenuDialog> game_menu_;  // blur-nx (2026-11-18)
+    std::unique_ptr<sm::SmStartupDialog> startup_dialog_;
 };

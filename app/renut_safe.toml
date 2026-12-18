@@ -1,0 +1,10 @@
+# Safe fallback profile for Warhammer 40,000: Space Marine (PC Renut Vulkan)
+# Disables optional CPU and non-CPU enhancements while keeping mandatory rendering fixes active.
+banjo_renderer = "renut"
+renut_gpu_backend = "vulkan"
+blur_renut_wipe_overwritten = true
+banjo_cpu_enhancements = false
+banjo_noncpu_enhancements = false
+log_file = "logs/pc_renut_safe.log"
+log_level = "info"
+log_file_writer = false
