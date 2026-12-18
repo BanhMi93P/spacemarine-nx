@@ -10,7 +10,7 @@
 
 <h1 align=center>Warhammer 40,000: Space Marine — Nintendo Switch (deko3d)</h1>
 
-<p align=center>Static recompilation of <b>Warhammer 40,000: Space Marine (Xbox 360, TU 0.0.4.3)</b> running natively on Nintendo Switch via <b>ReXGlue</b> and <b>reNut's deko3d backend</b> (<code>spacemarine-nx.nro</code>) with built-in Title Update &amp; Exterminatus DLC STFS installer, PGO+LTO optimization, and precompiled + predicted Maxwell shaders.</p>
+<p align=center>Static recompilation of <b>Warhammer 40,000: Space Marine (Xbox 360, TU4 / Title Update 4)</b> running natively on Nintendo Switch via <b>ReXGlue</b> and <b>reNut's deko3d backend</b> (<code>spacemarine-nx.nro</code>) with built-in TU4 &amp; Exterminatus DLC STFS installer, PGO+LTO optimization, and precompiled + predicted Maxwell shaders.</p>
 
 > [!NOTE]
 > **You need your own copy of the game.** This repository contains no game files, no decrypted executables, no shaders compiled from copyrighted sources, and no recompiled code generated from the game. Everything derived from your copy is generated on your own PC when building.
@@ -21,7 +21,7 @@
 
 1. [How to Install](#how-to-install)
 2. [Sphaira 39-Bit NSP Forwarder & 4-Core Unlock](#sphaira-39-bit-nsp-forwarder--4-core-unlock)
-3. [Title Update (0.0.4.3) & Optional Exterminatus DLC Installer](#title-update-0043--optional-exterminatus-dlc-installer)
+3. [Title Update 4 (TU4) & Optional Exterminatus DLC Installer](#title-update-4-tu4--optional-exterminatus-dlc-installer)
 4. [Verified File Sizes & Checksums](#verified-file-sizes--checksums)
 5. [Controls (Optimized for Nintendo Switch)](#controls-optimized-for-nintendo-switch)
 6. [In-Game Settings Menu & Graphics Options](#in-game-settings-menu--graphics-options)
@@ -41,7 +41,7 @@
 > - **Title ID:** `5451082C`
 > - **Media ID:** `2122F82E`
 > - **Base Executable:** `default.xex` (Base `0.0.0.3`)
-> - **Required Title Update:** **Title Update (`0.0.4.3`)** — `tu00000003_00000000` (`5451082C`) or extracted `default.xexp`
+> - **Required Title Update:** **Title Update 4 (TU4, `0.0.4.3`)** — `tu00000003_00000000` (`5451082C`) or extracted `default.xexp`
 >
 > Verify your files against [Verified File Sizes & Checksums](#verified-file-sizes--checksums) below.
 
@@ -53,7 +53,7 @@ sdmc:/switch/spacemarine-nx/
   spacemarine-nx.toml        <- Release settings (540p + FSR 1 Lite defaults, warn-only logging)
   deko3d_shaders.bin         <- Precompiled + predicted Maxwell DKSH shader cache (10,185 variants)
   game/                      <- Your extracted Xbox 360 dump (default.xex, data/, ...)
-  update/                    <- Required TU 0.0.4.3 STFS package (tu00000003_00000000) or extracted default.xexp
+  update/                    <- Required TU4 STFS package (tu00000003_00000000) or extracted default.xexp
   dlc/                       <- Optional: Exterminatus DLC STFS package (7C978B825C62D7D9CA0369D568AF3DA0654C897E54)
 ```
 
@@ -82,10 +82,10 @@ sdmc:/switch/spacemarine-nx/
 
 ---
 
-## Title Update (0.0.4.3) & Optional Exterminatus DLC Installer
+## Title Update 4 (TU4) & Optional Exterminatus DLC Installer
 
-- **Required Title Update:** **Title Update (`0.0.4.3`, Title ID `5451082C`)** — required for executable hooks, stability, and DLC compatibility.
-- **How to install TU `0.0.4.3`:** Place either the raw Xbox 360 STFS package (`tu00000003_00000000`) OR the extracted patch files (`default.xexp`, `update/` data) inside `sdmc:/switch/spacemarine-nx/update/` (or `Update/`).
+- **Required Title Update:** **Title Update 4 (TU4 / `0.0.4.3`, Title ID `5451082C`)** — required for executable hooks, stability, and DLC compatibility.
+- **How to install TU4:** Place either the raw Xbox 360 TU4 STFS package (`tu00000003_00000000`) OR the extracted patch files (`default.xexp`, `update/` data) inside `sdmc:/switch/spacemarine-nx/update/` (or `Update/`).
 - **Optional DLC (`dlc/`):** Drop the raw Xbox 360 STFS *Exterminatus* DLC package (`7C978B825C62D7D9CA0369D568AF3DA0654C897E54`) into `sdmc:/switch/spacemarine-nx/dlc/`.
 - **Automatic on startup:** On boot, the 4-second startup splash and built-in STFS installer unpacks any queued `update/` and `dlc/` STFS packages cleanly before launching the game.
 
@@ -108,15 +108,15 @@ Use the tables below to verify that your release files and Xbox 360 inputs match
 
 </div>
 
-### Tested Base Executable (`game/`), Title Update (`update/`) & DLC (`dlc/`)
+### Tested Base Executable (`game/`), Title Update 4 (`update/`) & DLC (`dlc/`)
 
 <div align="center">
 
 | File | Version / ID | Size | SHA-256 | MD5 |
 | --- | --- | --- | --- | --- |
 | `game/default.xex` | Base `0.0.0.3` (`5451082C` / `2122F82E`) | `18,989,056 B` (`18.11 MiB`) | `0d16360741f908b1e8210b1868eecaab0753eb80985812076e1bf8e10500dd4a` | `951a42c7238609c5e2e2e6488e4feb6f` |
-| `update/tu00000003_00000000` | Title Update `0.0.4.3` STFS (`5451082C`) | `16,769,024 B` (`15.99 MiB`) | `ef2b45251635475524e72135a19d44a5d80f031ab571a032c52cb18371e61eb9` | `43b5b5ae3e8aba367f35345f4eb08085` |
-| `update/default.xexp` *(extracted TU)* | Title Update `0.0.4.3` Patch (`5451082C`) | `2,050,048 B` (`1.96 MiB`) | `65dd93fcc8bf85d039cab2280e63f40a3d2c2aba3e5bda2135bf4c72eb857b1e` | `530a0796dab4c55d5d03ae4a05b867f8` |
+| `update/tu00000003_00000000` | Title Update 4 STFS (`5451082C`, `0.0.4.3`) | `16,769,024 B` (`15.99 MiB`) | `ef2b45251635475524e72135a19d44a5d80f031ab571a032c52cb18371e61eb9` | `43b5b5ae3e8aba367f35345f4eb08085` |
+| `update/default.xexp` *(extracted TU4)* | Title Update 4 Patch (`5451082C`, `0.0.4.3`) | `2,050,048 B` (`1.96 MiB`) | `65dd93fcc8bf85d039cab2280e63f40a3d2c2aba3e5bda2135bf4c72eb857b1e` | `530a0796dab4c55d5d03ae4a05b867f8` |
 | `dlc/7C978B825C62D7D9CA0369D568AF3DA0654C897E54` | *Exterminatus* DLC STFS (`5451082C`) | `352,854,016 B` (`336.51 MiB`) | `8fc0ce47b55dcb01f9113b2cf57cbf52fc37839999bfc2337fba090a3d8424d3` | `5ff84c35416768dfa869a07cc4cf1d8e` |
 
 </div>
@@ -215,7 +215,7 @@ Higher CPU/GPU/RAM clocks on Switch typically require **Nintendo Switch OC Suite
 
 ## How It Works
 
-- **Static Recompilation + PGO + LTO (`renut_nx_ultimate_base`):** [ReXGlue](https://github.com/rexglue/rexglue-sdk) statically recompiles **Warhammer 40,000: Space Marine (Base `0.0.0.3` + TU `0.0.4.3`)** PowerPC code into ARM64 C++ paired with **`286`** register-localized hot functions (`SASRT_HOT_IN_PLACE=ON`), Profile-Guided Optimization (**`679` `.gcda` files** merged from real Nintendo Switch gameplay, verified **0 coverage mismatch warnings**), and **10-job ARM64 LTO**.
+- **Static Recompilation + PGO + LTO (`renut_nx_ultimate_base`):** [ReXGlue](https://github.com/rexglue/rexglue-sdk) statically recompiles **Warhammer 40,000: Space Marine (Base `0.0.0.3` + TU4)** PowerPC code into ARM64 C++ paired with **`286`** register-localized hot functions (`SASRT_HOT_IN_PLACE=ON`), Profile-Guided Optimization (**`679` `.gcda` files** merged from real Nintendo Switch gameplay, verified **0 coverage mismatch warnings**), and **10-job ARM64 LTO**.
 - **Native `deko3d`-Only Renderer &amp; Horizon Fixes:** Uses **reNut** directly on `deko3d` (no NVK/Vulkan runtime) with `libnx 4.10+` (`tls_array` at `0x180` for Horizon OS 21.0.0+ safety), lock-free XMA kicks (`banjo_system_core = 2`, XMA decoding on Core `3`), and `store_cards` frame-pointer exclusion (`236,534` stack stores left plain).
 - **Space Marine Visual &amp; Bottleneck Fixes:**
   - Fixed 3D colour LUT R/B channel swap on deko3d, bloom/resolve wipe ordering (`blur_renut_wipe_overwritten = true`), selective `DrawNeedsFullPath` fast-draw dispatch (`99.8%–99.9%` `FastDrawLocked` hit rate), and `Motion Blur = Off` UNORM `0.5` zero-velocity clearing (`DrawAction::ClearHalf`).
@@ -226,7 +226,7 @@ Higher CPU/GPU/RAM clocks on Switch typically require **Nintendo Switch OC Suite
 
 ## Build
 
-Requires a Windows toolchain setup with LLVM Clang, [devkitPro](https://devkitpro.org) (`devkitA64`, `libnx` 4.10+, `deko3d`), Python 3.11+, and your own legally dumped Xbox 360 copy of **Warhammer 40,000: Space Marine** + TU `0.0.4.3`. See [docs/building.md](docs/building.md) and [docs/PERF.md](docs/PERF.md) for full details.
+Requires a Windows toolchain setup with LLVM Clang, [devkitPro](https://devkitpro.org) (`devkitA64`, `libnx` 4.10+, `deko3d`), Python 3.11+, and your own legally dumped Xbox 360 copy of **Warhammer 40,000: Space Marine** + Title Update 4 (TU4). See [docs/building.md](docs/building.md) and [docs/PERF.md](docs/PERF.md) for full details.
 
 <div align="center">
 
@@ -258,6 +258,6 @@ Requires a Windows toolchain setup with LLVM Clang, [devkitPro](https://devkitpr
 
 ## Legal
 
-This project has no affiliation with Relic Entertainment, THQ, SEGA, Games Workshop, Microsoft, or Nintendo. This repository contains **no game files, no decrypted executables, no copyrighted assets, and no recompiled game code**. Users must supply their own legally obtained copy of **Warhammer 40,000: Space Marine** for Xbox 360 (plus Title Update `0.0.4.3`). Running homebrew on Nintendo Switch requires custom firmware; you are solely responsible for how you use it.
+This project has no affiliation with Relic Entertainment, THQ, SEGA, Games Workshop, Microsoft, or Nintendo. This repository contains **no game files, no decrypted executables, no copyrighted assets, and no recompiled game code**. Users must supply their own legally obtained copy of **Warhammer 40,000: Space Marine** for Xbox 360 (plus Title Update 4 / TU4). Running homebrew on Nintendo Switch requires custom firmware; you are solely responsible for how you use it.
 
 Source code is licensed under **GPL-3.0** ([LICENSE](LICENSE)); the SDK retains its **BSD-3-Clause** license and shader tools keep **MIT** licensing (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
