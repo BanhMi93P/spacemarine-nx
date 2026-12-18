@@ -286,10 +286,7 @@ public:
         std::error_code ec;
 #if REX_PLATFORM_SWITCH
         if (!folder.empty()) {
-            const auto sm_toml = folder / "spacemarine-nx.toml";
-            if (std::filesystem::is_regular_file(sm_toml, ec)) {
-                paths.config_path = sm_toml;
-            }
+            paths.config_path = folder / "spacemarine-nx.toml";
         }
 #endif
         if (paths.game_data_root.empty() && !folder.empty()) {
