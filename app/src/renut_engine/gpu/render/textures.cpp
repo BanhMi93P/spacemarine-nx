@@ -32,6 +32,7 @@
 #include "renut_engine/gpu/render/draw.h"
 #include "renut_engine/gpu/render/graphics_options.h"
 #include "renut_engine/gpu/backend/video.h"
+#include "renut_engine/gpu/backend/video_internal.h"
 
 namespace renut::gpu {
 
@@ -1131,6 +1132,131 @@ void CopyDepthWords(HostTexture &t, HostTexture &source) {
   t.uploaded = true;
 }
 
+// spacemarine-nx: some Xenos passes (e.g. Space Marine's 32x32x32 ColorCorrection LUT)
+// draw into a 2D EDRAM target (32x1024), resolve it to guest page X, and then sample X
+// as a 3D tiled volume texture. Reconstruct the 3D volume from the resolved 2D image via
+// Xenos 2D/3D tiled address inverse mapping so guest memory staleness does not corrupt the LUT.
+HostTexture *Resolve2DTo3DSource(const TextureFetch &fetch) {
+  if (fetch.Dimension() != TextureDimension::Tex3D || !fetch.Tiled() || fetch.MaxMipLevel() != 0)
+    return nullptr;
+  auto it = g_resolve_targets.find(fetch.BasePage());
+  if (it == g_resolve_targets.end())
+    return nullptr;
+  HostTexture *src = it->second;
+  if (!src || !src->texture || src->dimension != TextureDimension::Tex2D || src->stacked)
+    return nullptr;
+  if (src->guest_format != fetch.Format() || src->info.block_size != 1 || src->info.host_block_bytes != 4)
+    return nullptr;
+  u32 w = 0, h = 0, d = 0;
+  fetch.Size(w, h, d);
+  if (!w || !h || !d || uint64_t(src->width) * src->height != uint64_t(w) * h * d)
+    return nullptr;
+  return src;
+}
+
+void SyncResolve2DTo3DLocked(HostTexture &dst3d, HostTexture &src2d) {
+  if (dst3d.copied_resolve == src2d.resolves || !dst3d.texture || !src2d.texture ||
+      src2d.host_format != dst3d.host_format)
+    return;
+  VideoState &s = State();
+  if (!Video::EnsureCommandListLocked())
+    return;
+  FlushResolveMipsLocked(src2d);
+
+  const uint32_t w2 = src2d.width, h2 = src2d.height;
+  const uint32_t total_texels = w2 * h2;
+  const uint32_t row_texels = (src2d.alloc_width + 63u) & ~63u;
+  const uint64_t rb_bytes = uint64_t(row_texels) * src2d.alloc_height * 4u;
+  std::unique_ptr<plume::RenderBuffer> rb =
+      s.device->createBuffer(plume::RenderBufferDesc::ReadbackBuffer(rb_bytes));
+  if (!rb)
+    return;
+
+  TransitionTextureLocked(&src2d, plume::RenderTextureLayout::COPY_SOURCE);
+  s.command_list->copyTextureRegion(
+      plume::RenderTextureCopyLocation::PlacedFootprint(rb.get(), src2d.host_format, src2d.alloc_width,
+                                                        src2d.alloc_height, 1, row_texels),
+      plume::RenderTextureCopyLocation::Subresource(src2d.texture.get()));
+  detail::SubmitAndWaitLocked(s);
+
+  std::vector<u32> src_texels(total_texels, 0);
+  if (const auto *mapped = static_cast<const u32 *>(rb->map())) {
+    for (uint32_t y = 0; y < h2; ++y) {
+      const uint32_t sy = y * src2d.alloc_height / h2;
+      const u32 *row = mapped + size_t(sy) * row_texels;
+      for (uint32_t x = 0; x < w2; ++x) {
+        const uint32_t sx = x * src2d.alloc_width / w2;
+        src_texels[size_t(y) * w2 + x] = row[sx];
+      }
+    }
+    rb->unmap();
+  }
+  Video::RetireLocked(std::move(rb));
+
+  if (!Video::EnsureCommandListLocked())
+    return;
+
+  const uint32_t pitch2d = (w2 + 31u) & ~31u;
+  const uint32_t aligned_h2d = (h2 + 31u) & ~31u;
+  const uint32_t aligned_w3d = (dst3d.width + 31u) & ~31u;
+  const uint32_t aligned_h3d = (dst3d.height + 31u) & ~31u;
+  const uint32_t aligned_d3d = (dst3d.depth + 3u) & ~3u;
+  const uint32_t max_texels = std::max(pitch2d * aligned_h2d, aligned_w3d * aligned_h3d * aligned_d3d);
+  std::vector<u32> inv2d(max_texels, 0);
+  for (uint32_t y2 = 0; y2 < h2; ++y2) {
+    for (uint32_t x2 = 0; x2 < w2; ++x2) {
+      const u32 idx = TiledOffset2D(x2, y2, w2, 2) >> 2;
+      if (idx < max_texels)
+        inv2d[idx] = y2 * w2 + x2;
+    }
+  }
+
+  const uint32_t row_pitch = (dst3d.width * 4u + 255u) & ~255u;
+  const uint32_t slice_pitch = row_pitch * dst3d.height;
+  const uint32_t row_texels_3d = row_pitch / 4u;
+  UploadAllocation staging = s.uploads[s.frame].Allocate(uint64_t(slice_pitch) * dst3d.depth, 512);
+  if (!staging)
+    return;
+  auto *dst_base = static_cast<uint8_t *>(staging.cpu);
+  for (uint32_t z = 0; z < dst3d.depth; ++z) {
+    for (uint32_t y = 0; y < dst3d.height; ++y) {
+      auto *dst_row = reinterpret_cast<u32 *>(dst_base + size_t(z) * slice_pitch + size_t(y) * row_pitch);
+      for (uint32_t x = 0; x < dst3d.width; ++x) {
+        const u32 off3 = TiledOffset3D(x, y, z, dst3d.width, dst3d.height, 2) >> 2;
+        dst_row[x] = (off3 < max_texels) ? src_texels[inv2d[off3]] : 0u;
+      }
+    }
+  }
+
+  TransitionTextureLocked(&dst3d, plume::RenderTextureLayout::COPY_DEST);
+  if (dst3d.stacked) {
+    for (uint32_t z = 0; z < dst3d.depth; ++z) {
+      s.command_list->copyTextureRegion(
+          plume::RenderTextureCopyLocation::Subresource(dst3d.texture.get(), 0, z),
+          plume::RenderTextureCopyLocation::PlacedFootprint(
+              staging.ref.ref, dst3d.host_format, dst3d.width, dst3d.height, 1, row_texels_3d,
+              staging.ref.offset + uint64_t(z) * slice_pitch),
+          0, 0, 0, nullptr);
+    }
+  } else {
+    s.command_list->copyTextureRegion(
+        plume::RenderTextureCopyLocation::Subresource(dst3d.texture.get(), 0, 0),
+        plume::RenderTextureCopyLocation::PlacedFootprint(staging.ref.ref, dst3d.host_format, dst3d.width,
+                                                          dst3d.height, dst3d.depth, row_texels_3d,
+                                                          staging.ref.offset),
+        0, 0, 0, nullptr);
+  }
+  dst3d.copied_resolve = src2d.resolves;
+  dst3d.uploaded = true;
+  dst3d.checked_frame = g_frame;
+  ++g_texture_epoch;
+  static uint32_t logged = 0;
+  if (logged++ < 16) {
+    RGPU_INFO("[renut] synced 2D resolve {:08X} ({}x{}) -> 3D texture {:08X} ({}x{}x{}) via Xenos 2D/3D tiling",
+              src2d.guest_va, src2d.width, src2d.height, dst3d.guest_va, dst3d.width, dst3d.height, dst3d.depth);
+  }
+}
+
 // blur-nx (2026-11-10, port 76; its key 212: blur_renut_resolve_keep_dest): colour formats a converting draw writes and
 // reads exactly (render/draw.cpp has the same list). renut-ultimate (port 76): with R10G10B10A2_UNORM, 2_10_10_10's host
 // format since port 75 (renut_format_10bit_exact; R16G16B16A16_UNORM, in blur-nx's list, before it).
@@ -2102,6 +2228,8 @@ TextureBinding BindTextureLocked(u32 texture_va, const TextureFetch &device_fetc
   // What a depth resolve wrote to the memory (only the GPU has it), which is
   // at the resolve's scale; guest data is at the guest size.
   HostTexture *depth_source = !(slot && slot->gpu_written) ? DepthWordsSource(fetch) : nullptr;
+  HostTexture *resolve_3d_source =
+      (!depth_source && !(slot && slot->gpu_written)) ? Resolve2DTo3DSource(fetch) : nullptr;
   if (depth_source) {
     EnsureDepthWordsLocked(*depth_source);  // banjo-nx (banjo_renut_depth_words_lazy)
     if (fx)
@@ -2133,7 +2261,7 @@ TextureBinding BindTextureLocked(u32 texture_va, const TextureFetch &device_fetc
     // banjo-nx (2026-10-18, the colour flashes): memory a resolve wrote, sampled as other data than the resolve's
     // (ResolvedAlias said no) and not as its depth words: this texture is made from guest memory, which only has what
     // the CPU wrote there.
-    if (!depth_source) {
+    if (!depth_source && !resolve_3d_source) {
       auto it = g_resolve_targets.find(fetch.BasePage());
       if (it != g_resolve_targets.end() && it->second && it->second->texture) {
         static uint32_t logged = 0;
@@ -2199,6 +2327,8 @@ TextureBinding BindTextureLocked(u32 texture_va, const TextureFetch &device_fetc
                 depth_source->guest_va);
     }
     CopyDepthWords(t, *depth_source);
+  } else if (resolve_3d_source && !t.gpu_written) {
+    SyncResolve2DTo3DLocked(t, *resolve_3d_source);
   } else if (!t.gpu_written && t.checked_frame != g_frame) {
     t.checked_frame = g_frame;
     if (!fetch.Tiled()) {

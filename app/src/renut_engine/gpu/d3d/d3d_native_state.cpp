@@ -26,34 +26,33 @@ constexpr u32 kPendingStates = 2;   // the register packets
 constexpr u32 kPendingFetch = 3;    // fetch constants, tessellation, points
 constexpr u32 kPendingMisc = 4;     // m_MiscPacket and friends
 
-// Render state storage in the CDevice-private area (TU3: 8 bytes further on
-// than the first release from 0x2E30 to 0x3390, 4 from 0x2AC0).
-constexpr u32 kBlendState = 0x2E40;       // D3D blend: src 0-4, op 5-7, dest 8-12, alpha at 16+ (katamari-nx: 0x2E50->0x2E40)
-constexpr u32 kBlendFlags = 0x2E44;       // 31 blend enable, 30 separate alpha, HiZ fields (katamari-nx: 0x2E54->0x2E44)
-constexpr u32 kScissorTestEnable = 0x2E48;  // katamari-nx: 0x2E58->0x2E48
-constexpr u32 kColorWriteEnable = 0x2E4C;  // [4] (katamari-nx: 0x2E5C->0x2E4C)
-constexpr u32 kZEnable = 0x2E5C;  // katamari-nx: 0x2E6C->0x2E5C
-constexpr u32 kStencilEnable = 0x2E60;  // katamari-nx: 0x2E70->0x2E60
-constexpr u32 kPointSpriteEnable = 0x2E64;  // katamari-nx: 0x2E74->0x2E64
-constexpr u32 kPointSize = 0x2E6C;  // katamari-nx: 0x2E7C->0x2E6C
-constexpr u32 kPointSizeMin = 0x2E70;  // katamari-nx: 0x2E80->0x2E70
-constexpr u32 kPointSizeMax = 0x2E74;  // katamari-nx: 0x2E84->0x2E74
-constexpr u32 kHighPrecisionBlend = 0x2EF4;  // [4] (katamari-nx: 0x2F04->0x2EF4)
-constexpr u32 kPresentInterval = 0x3504;  // katamari-nx: 0x351C->0x3504
-constexpr u32 kBehaviorFlags2 = 0x56F8;  // katamari-nx: 0x5DAC->0x56F8
+// Render state storage in the CDevice-private area (spacemarine-nx: XDK 2.0.20500, -0x80 vs XDK 2.0.21256).
+constexpr u32 kBlendState = 0x2F78;       // D3D blend: src 0-4, op 5-7, dest 8-12, alpha at 16+
+constexpr u32 kBlendFlags = 0x2F7C;       // 31 blend enable, 30 separate alpha, HiZ fields
+constexpr u32 kScissorTestEnable = 0x2F80;  // 12160
+constexpr u32 kColorWriteEnable = 0x2F84;  // [4]
+constexpr u32 kZEnable = 0x2F94;          // 12180
+constexpr u32 kStencilEnable = 0x2F98;    // 12184
+constexpr u32 kPointSpriteEnable = 0x2F9C;
+constexpr u32 kPointSize = 0x2FA4;
+constexpr u32 kPointSizeMin = 0x2FA8;
+constexpr u32 kPointSizeMax = 0x2FAC;
+constexpr u32 kHighPrecisionBlend = 0x2FF8;  // [4]
+constexpr u32 kPresentInterval = 0x3630;  // 13872
+constexpr u32 kBehaviorFlags2 = d3d::kDeviceOffsetBehaviorFlags;  // 24264
 // Sampler state storage, a byte per sampler.
-constexpr u32 kMaxAnisotropy = 0x2E8C;  // katamari-nx: 0x2E9C->0x2E8C
-constexpr u32 kMaxMipLevel = 0x2EA6;  // katamari-nx: 0x2EB6->0x2EA6
-constexpr u32 kMinMipLevel = 0x2EC0;  // katamari-nx: 0x2ED0->0x2EC0
-constexpr u32 kZFilter = 0x2EDA;  // bit 0 mag, 1 min, 2 separate Z filtering (katamari-nx: 0x2EEA->0x2EDA)
+constexpr u32 kMaxAnisotropy = 0x2A70;
+constexpr u32 kMaxMipLevel = 0x2FC4;
+constexpr u32 kMinMipLevel = 0x2FDE;
+constexpr u32 kZFilter = 0x2A8A;  // bit 0 mag, 1 min, 2 separate Z filtering
 // Viewport (SetViewport's arguments, clamped) and the register image values.
-constexpr u32 kViewport = 0x3160;  // x, y, width, height, min z, max z, 0 (katamari-nx: 0x3170->0x3160)
+constexpr u32 kViewport = d3d::kDeviceOffsetViewport;  // 0x3260
 constexpr u32 kVportXScale = 0x2908;
 constexpr u32 kVportZScale = 0x2918;
-constexpr u32 kStreamDeclStrides = 0x2E30;  // u8[16] (katamari-nx: 0x2E40->0x2E30)
-constexpr u32 kVertexDeclaration = 0x2E24;  // katamari-nx: 0x2E30->0x2E24
-constexpr u32 kVertexShader = 0x3190;  // katamari-nx: 0x31A0->0x3190
-constexpr u32 kPixelShader = 0x318C;  // katamari-nx: 0x319C->0x318C
+constexpr u32 kStreamDeclStrides = 0x2F68;  // 12136, u8[16]
+constexpr u32 kVertexDeclaration = d3d::kDeviceOffsetVertexDeclaration;  // 0x2F58 (12120)
+constexpr u32 kVertexShader = d3d::kDeviceOffsetVertexShader;            // 0x3290 (12944)
+constexpr u32 kPixelShader = d3d::kDeviceOffsetPixelShader;              // 0x328C (12940)
 constexpr u32 kGprAllocation = 0x2AA8;
 constexpr u32 kScreenExtentQueryMode = 0x2AA4;
 

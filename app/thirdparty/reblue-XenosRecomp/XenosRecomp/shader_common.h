@@ -259,8 +259,8 @@ uint g_SpecConstants();
 #endif
 
 #ifdef RENUT_RECOMP
-// halo3-nx (2026-11-02): loop constant N from the device, unpacked as a shader's own definition is: count, start, step, each a signed byte.
-#define g_LoopConstant(n) int4(int(g_LoopConstantWord(n) << 24) >> 24, int(g_LoopConstantWord(n) << 16) >> 24, \
+// halo3-nx (2026-11-02) + spacemarine-nx: loop constant N from the device; count (x) and start (y) are unsigned bytes (0..255), step (z) is signed (-128..127).
+#define g_LoopConstant(n) int4(int(g_LoopConstantWord(n) & 0xFFu), int((g_LoopConstantWord(n) >> 8) & 0xFFu), \
                                int(g_LoopConstantWord(n) << 8) >> 24, int(g_LoopConstantWord(n)) >> 24)
 #endif
 

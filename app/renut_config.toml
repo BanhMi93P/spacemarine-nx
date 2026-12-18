@@ -33,7 +33,8 @@ elide_lr_stores = false
 non_argument_as_local = false
 non_argument_as_local_keep = []
 
-# setjmp_address / longjmp_address: audit Space Marine's CRT in Phase 2B if needed.
+setjmp_address = 0x82FA7B50
+longjmp_address = 0x82FA7720
 
 project_name = "renut"
 file_path = "assets/default.xex"

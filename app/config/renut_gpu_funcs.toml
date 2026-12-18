@@ -1,0 +1,162 @@
+# Space Marine (XDK 2.0.20500.16384 D3D9LTCG) hooked GPU functions for direct_calls.py / post_codegen.py.
+[functions]
+# device.cpp (13)
+0x8223D700 = { name = "SM_CDevice_Initialize" }
+0x8223ADE8 = { name = "SM_D3D_SynchronizeToPresentationInterval" }
+0x8220D480 = { name = "SM_CDevice_KickOff" }
+0x8220D2D8 = { name = "SM_CDevice_KickOffSegment" }
+0x8221BD98 = { name = "SM_CDevice_BeginRingBig" }
+0x82217430 = { name = "SM_RingBufferDeviceAllocate" }
+0x82217200 = { name = "SM_AllocateInlineData" }
+0x8223C378 = { name = "SM_D3DDevice_SetRingBufferParameters" }
+0x8223B328 = { name = "SM_D3DDevice_Swap" }
+0x822086E0 = { name = "SM_BlockOnFence" }
+0x822322C0 = { name = "SM_CBlocker_Check" }
+0x8223C2E8 = { name = "SM_IsFencePending" }
+0x8223D9D0 = { name = "SM_CDevice_Uninitialize" }
+
+# draw.cpp (6)
+0x82218F00 = { name = "SM_D3DDevice_DrawVertices" }
+0x8221A5E0 = { name = "SM_D3DDevice_DrawIndexedVertices" }
+0x82220290 = { name = "SM_D3DDevice_DrawVerticesUP" }
+0x822170A8 = { name = "SM_D3DDevice_DrawIndexedVerticesUP" }
+0x8221DC88 = { name = "SM_D3D_ClearF" }
+0x822175D0 = { name = "SM_D3DDevice_Resolve" }
+
+# resource.cpp (1)
+0x82239CC8 = { name = "SM_D3DResource_Destroy" }
+
+# shader.cpp (3)
+0x82236478 = { name = "SM_XGRegisterVertexShader" }
+0x82236350 = { name = "SM_XGRegisterPixelShader" }
+0x8223CC68 = { name = "SM_D3DVertexShader_Bind" }
+
+# state.cpp (11)
+0x8221F2D8 = { name = "SM_SetVertexShaderConstantF" }
+0x8221F410 = { name = "SM_SetPixelShaderConstantF" }
+0x8221AE20 = { name = "SM_SetIndices" }
+0x8221AD00 = { name = "SM_SetStreamSource" }
+0x8221D9E8 = { name = "SM_SetPixelShader" }
+0x8221AF28 = { name = "SM_SetVertexShader" }
+0x8221B0F8 = { name = "SM_SetTexture" }
+0x82216B58 = { name = "SM_D3D_SetViewport" }
+0x82216A60 = { name = "SM_SetScissorRect" }
+0x822154F8 = { name = "SM_SetRenderTarget" }
+0x82215138 = { name = "SM_SetDepthStencilSurface" }
+0x82208A88 = { name = "SM_D3DOcclusionQueryBatch_BlockUntilNotBusy" }
+0x822379F8 = { name = "SM_D3DQuery_GetData" }
+
+# RS[10..100] (91)
+0x82211340 = {}
+0x82211500 = {}
+0x82211320 = {}
+0x82232A90 = {}
+0x82209198 = {}
+0x8221EE90 = {}
+0x8221EF90 = {}
+0x82210750 = {}
+0x8221F180 = {}
+0x8221F200 = {}
+0x8221EF10 = {}
+0x82232B80 = {}
+0x82232BF0 = {}
+0x82232B10 = {}
+0x82225C78 = {}
+0x8222A3E0 = {}
+0x82205570 = {}
+0x8221E5A0 = {}
+0x82232E20 = {}
+0x82221120 = {}
+0x822210E0 = {}
+0x82211048 = {}
+0x82211028 = {}
+0x8221CCB0 = {}
+0x82221108 = {}
+0x8221CC98 = {}
+0x82232EC8 = {}
+0x82232F00 = {}
+0x82232F38 = {}
+0x82232E98 = {}
+0x82232F80 = {}
+0x82232FA0 = {}
+0x82232FC0 = {}
+0x82228DB0 = {}
+0x82233150 = {}
+0x822331B0 = {}
+0x82233140 = {}
+0x82233208 = {}
+0x82233028 = {}
+0x82233058 = {}
+0x82211120 = {}
+0x8220DD78 = {}
+0x8220DCD8 = {}
+0x82226538 = {}
+0x82233080 = {}
+0x822330C0 = {}
+0x82233100 = {}
+0x82233800 = {}
+0x82233790 = {}
+0x822337C8 = {}
+0x82233260 = {}
+0x82233280 = {}
+0x822332A8 = {}
+0x822332D0 = {}
+0x822332F8 = {}
+0x82233320 = {}
+0x82233348 = {}
+0x82233370 = {}
+0x82233390 = {}
+0x822333B0 = {}
+0x822333D8 = {}
+0x82233400 = {}
+0x82233428 = {}
+0x82233450 = {}
+0x82233478 = {}
+0x822334A0 = {}
+0x82221838 = {}
+0x82215468 = {}
+0x822335C8 = {}
+0x82233660 = {}
+0x822336F8 = {}
+0x82221878 = {}
+0x82233838 = {}
+0x82233868 = {}
+0x82233890 = {}
+0x822338C0 = {}
+0x822338E8 = {}
+0x82233918 = {}
+0x82233948 = {}
+0x82233970 = {}
+0x82211100 = {}
+0x82210DA8 = {}
+0x8220D2B8 = {}
+0x82222878 = {}
+0x822339F8 = {}
+0x82233A08 = {}
+0x822114E0 = {}
+0x822112C8 = {}
+0x82232D18 = {}
+0x82232D50 = {}
+0x82232DC8 = {}
+
+# SS[0..19] (20)
+0x82234018 = {}
+0x82234068 = {}
+0x822340B8 = {}
+0x82233FA8 = {}
+0x82211C20 = {}
+0x82211CE8 = {}
+0x82233BE0 = {}
+0x82233E00 = {}
+0x82233EA8 = {}
+0x82233CE0 = {}
+0x82233B40 = {}
+0x82233A60 = {}
+0x82233C38 = {}
+0x82233F28 = {}
+0x82234108 = {}
+0x82233D58 = {}
+0x82234160 = {}
+0x822341B8 = {}
+0x82234210 = {}
+0x82234268 = {}

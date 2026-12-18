@@ -2494,8 +2494,8 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
                     uint32_t value;
                     struct
                     {
-                        int8_t x;
-                        int8_t y;
+                        uint8_t x;
+                        uint8_t y;
                         int8_t z;
                         int8_t w;
                     };
@@ -2504,7 +2504,9 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
                 value = definition->values[i].get();
 
                 println("\tint4 i{} = int4({}, {}, {}, {});",
-                    (definition->registerIndex - 8992) / 4 + i, x, y, z, w);
+                    (definition->registerIndex - 8992) / 4 + i,
+                    static_cast<unsigned>(x), static_cast<unsigned>(y),
+                    static_cast<int>(z), static_cast<int>(w));
 #ifdef RENUT_RECOMP
                 definedLoops.insert((definition->registerIndex - 8992) / 4 + i);
 #endif

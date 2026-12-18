@@ -9772,7 +9772,7 @@ VertexDeclarationRecord &NoDeclaration() {
 // Its D3DVERTEXELEMENT9s (12 bytes each, ended by D3DDECL_END) are at +52 of the declaration, inside the device
 // snapshot, so a draw reads them from its own snapshot; at most 15 before the device's next field (+0x3088). One record
 // per distinct element list; each new list is logged once with its elements, to check the layout.
-constexpr u32 kDeviceDeclarationOffset = 0x2F98;
+constexpr u32 kDeviceDeclarationOffset = 0x3098;
 constexpr u32 kDeclarationElementsOffset = 52;
 constexpr u32 kDeviceDeclarationMaxElements = 15;
 // culdcept-nx (2026-11-19): draw.h's field map counts these bytes as the declaration (FieldOfOffset).
@@ -9808,6 +9808,67 @@ const VertexDeclarationRecord *DeviceDeclarationLocked(const GuestDevice &device
   }
   last_hash = hash;
   last = record.get();
+  return last;
+}
+
+REXCVAR_DEFINE_BOOL(renut_guest_declaration_read, true, "Renut",
+                    "A draw whose vertex declaration Renut did not create (the game initialised it in its own memory) "
+                    "reads it from the guest object instead of being dropped (nier-nx). false: dropped, as before")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+constexpr u32 kGuestDeclarationCountOffset = 24;
+constexpr u32 kGuestDeclarationMaxElements = 64;
+constexpr size_t kGuestDeclarationMaxRecords = 4096;
+
+const VertexDeclarationRecord *GuestDeclarationLocked(u32 declaration_va) {
+  static const bool on = REXCVAR_GET(renut_guest_declaration_read);
+  static std::unordered_map<uint64_t, std::unique_ptr<VertexDeclarationRecord>> records;
+  static u32 last_va = 0;
+  static uint64_t last_hash = 0;
+  static const VertexDeclarationRecord *last = nullptr;
+  if (!on || !declaration_va)
+    return nullptr;
+  const auto *bytes = GuestPtr<const u8>(declaration_va);
+  if (!bytes)
+    return nullptr;
+  const auto *words = reinterpret_cast<const be_u32 *>(bytes);
+  if ((u32(words[0]) & d3d::kCommonTypeMask) != u32(d3d::ResourceType::VertexDeclaration))
+    return nullptr;
+  const u8 *first = bytes + kDeclarationElementsOffset;
+  const auto *elements = reinterpret_cast<const GuestVertexElement *>(first);
+  const u32 header_count = u32(words[kGuestDeclarationCountOffset / 4]);
+  const bool has_header_count = header_count > 0 && header_count <= kGuestDeclarationMaxElements;
+  const u32 limit = has_header_count ? header_count : kGuestDeclarationMaxElements;
+  u32 count = 0;
+  while (count < limit && u16(elements[count].Stream) != 0xFF &&
+         u32(elements[count].Type) != kDeclTypeUnused)
+    ++count;
+  if (!has_header_count && count == kGuestDeclarationMaxElements)
+    return nullptr;
+  if (!count)
+    return nullptr;
+  const uint64_t hash = XXH3_64bits(first, count * 12);
+  if (last && declaration_va == last_va && hash == last_hash)
+    return last;
+  auto it = records.find(hash);
+  if (it == records.end()) {
+    if (records.size() >= kGuestDeclarationMaxRecords)
+      return nullptr;
+    auto record = std::make_unique<VertexDeclarationRecord>();
+    record->elements.assign(elements, elements + count);
+    BuildDeclarationLayout(*record);
+    static uint32_t logged = 0;
+    if (++logged <= 64) {
+      std::string text;
+      for (const GuestVertexElement &e : record->elements)
+        text += fmt::format(" s{}+{}:{:06X}:{}.{}", u32(e.Stream), u32(e.Offset), u32(e.Type), e.Usage, e.UsageIndex);
+      RGPU_INFO("[declaration] the game's own declaration {:08X} ({:016X}): {} elements{} "
+                "(renut_guest_declaration_read)", declaration_va, hash, count, text);
+    }
+    it = records.emplace(hash, std::move(record)).first;
+  }
+  last_va = declaration_va;
+  last_hash = hash;
+  last = it->second.get();
   return last;
 }
 
@@ -11478,6 +11539,8 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
       declaration = g_last_declaration_va == declaration_va ? g_last_declaration : nullptr;
       if (!declaration && declaration_va == Video::GuestDevice() + kDeviceDeclarationOffset)
         declaration = DeviceDeclarationLocked(device);  // katamari-nx
+      if (!declaration)
+        declaration = GuestDeclarationLocked(declaration_va);  // port 624 (renut_guest_declaration_read)
     } else if (vs->bound_declaration) {
       declaration = vs->bound_declaration.get();
       shader_strides = vs->bound_strides;
@@ -11791,6 +11854,7 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
     bool all_memo = false;
     g_handover_targets = &targets;
     FillTextures(device, texture_mask, sc, f.fx, &all_memo, fetches, nullptr);
+    SyncBound(State());
     g_handover_targets = nullptr;
     f.textures_valid = all_memo;
     for (u32 bits = texture_mask & ((1u << d3d::kTextureFetchSlots) - 1u); bits && all_memo; bits &= bits - 1) {
@@ -11839,6 +11903,7 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
       bool all_memo = false;
       g_handover_targets = &targets;
       FillTextures(device, texture_mask, sc, f.fx, &all_memo, fetches, nullptr);
+      SyncBound(State());
       g_handover_targets = nullptr;
       f.textures_valid = false;  // headers taken again at the next change
     } else {
@@ -13377,6 +13442,8 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
     declaration = g_last_declaration_va == declaration_va ? g_last_declaration : nullptr;
     if (!declaration && declaration_va == Video::GuestDevice() + kDeviceDeclarationOffset)
       declaration = DeviceDeclarationLocked(device);  // katamari-nx
+    if (!declaration)
+      declaration = GuestDeclarationLocked(declaration_va);  // port 624 (renut_guest_declaration_read)
   } else if (vs && vs->bound_declaration) {
     declaration = vs->bound_declaration.get();
     shader_strides = vs->bound_strides;
@@ -13873,6 +13940,7 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
     texture_fill_before = g_texture_fills;
     FillTextures(device, texture_mask, sc, targets_reuse_on ? treuse.fx : nullptr,
                  targets_reuse_on ? &all_memo : nullptr, draw_fetches.f, &texture_words_same, draw_filters);
+    SyncBound(State());
     if (targets_reuse_on)
       treuse.seq = all_memo ? chain.seq : 0;
     treuse_filters_key = filters_key;  // port 145
@@ -17090,6 +17158,7 @@ void ResolveTargetsLocked(const u32 *targets, u32 flags, const ClearRect *source
         // kameo-nx (2026-11-03, banjo_deko3d_color_handover): left in the target's image; the target stays bound
         // (banjo_deko3d_resolve_keeps_target): nothing was drawn and no target changed.
         dest->resolve_signature = sig;
+        ++dest->resolves;
         if (!banjo::renut_gpu::ResolveKeepsTargetOn())
           g_bound.framebuffer = nullptr;
       } else if (fits) {
@@ -17099,6 +17168,7 @@ void ResolveTargetsLocked(const u32 *targets, u32 flags, const ClearRect *source
           MaterialiseLocked(*dest, false);
         const uint64_t prev_sig = dest->resolve_signature;  // vivapinata-nx (2026-11-12, A/B 87): what dest held before
         dest->resolve_signature = sig;
+        ++dest->resolves;
         g_bound.framebuffer = nullptr;
         // The destination is of the surface's scale.
         plume::RenderRect rect =

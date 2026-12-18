@@ -387,7 +387,7 @@ constexpr u32 kDeltaUnreadEnd = kDeltaVertexF - 0x300;  // 0x480: the fetch cons
 // chunk before the one holding the vertex declaration). SA2: 11008-12224.
 // katamari-nx: a 64-byte chunk boundary, not a field: 11776 is still the last boundary before Beautiful Katamari's
 // vertex declaration (+11812), and the words between are private ones the render thread does not read.
-constexpr u32 kDeltaPrivateUnreadBegin = 10880, kDeltaPrivateUnreadEnd = 11776;
+constexpr u32 kDeltaPrivateUnreadBegin = 11008, kDeltaPrivateUnreadEnd = 12096;  // spacemarine-nx: 0x2B00..0x2F40 before VertexDeclaration (0x2F50)
 constexpr bool DeltaChunkRead(u32 i) {
   const u32 at = DeltaChunkOffset(i);
   return !(at < kDeltaUnreadEnd || (at >= kDeltaPrivateUnreadBegin && at + 64 <= kDeltaPrivateUnreadEnd));
@@ -410,7 +410,7 @@ constexpr DeltaChunkList MakeDeltaChunkList(bool narrow) {
 }
 constexpr DeltaChunkList kDeltaAllChunks = MakeDeltaChunkList(false);
 constexpr DeltaChunkList kDeltaReadChunks = MakeDeltaChunkList(true);
-static_assert(kDeltaReadChunks.count == 39);  // N&B (SA2 40; bangaio-nx's XDK 20209: 40)
+static_assert(kDeltaReadChunks.count == 40);  // spacemarine-nx (12 head + 14 pre-private + 14 post-private)
 
 // bangaio-nx (2026-10-29, banjo_renut_delta_masks, A/B 81 here, 73 in bangaio-nx): a chunk list as runs of whole chunks at consecutive
 // offsets, and each short chunk (the tail's last, 24 bytes in XDK 20209) as a run of its own. CaptureDelta asks
@@ -930,8 +930,23 @@ DrawCapture *CaptureDelta(u32 device_va, const DrawCall &call) {
     ++c.rebases;
     c.bytes += d3d::kDeviceSnapshotSize;
   } else {
-    const uint64_t vs = c.vs | uint64_t(device->m_Pending[0]);
-    const uint64_t ps = c.ps | uint64_t(device->m_Pending[1]);
+    // spacemarine-nx: diff VertexShaderF (64x64B) and PixelShaderF (64x64B) against c.shadow directly via
+    // Lines64DifferMask instead of trusting device->m_Pending[0/1], because Space Marine's D3D9LTCG modifies float
+    // constants without always setting m_Pending bits. Group g (0..63) maps to MSB-first bit (63 - g) for
+    // ForEachGroupRun.
+    const auto diff_const_groups = [&](u32 base) -> uint64_t {
+      uint64_t dirty = 0;
+      const uint32_t lo = banjo::renut_gpu::Lines64DifferMask(bytes + base, c.shadow + base, 32);
+      const uint32_t hi = banjo::renut_gpu::Lines64DifferMask(bytes + base + 32 * kDeltaUnitBytes,
+                                                              c.shadow + base + 32 * kDeltaUnitBytes, 32);
+      for (uint32_t m = lo; m; m &= m - 1)
+        dirty |= uint64_t(1) << (63u - u32(std::countr_zero(m)));
+      for (uint32_t m = hi; m; m &= m - 1)
+        dirty |= uint64_t(1) << (31u - u32(std::countr_zero(m)));
+      return dirty;
+    };
+    const uint64_t vs = diff_const_groups(kDeltaVertexF);
+    const uint64_t ps = diff_const_groups(kDeltaPixelF);
     c.vs = c.ps = 0;
     for (auto &mask : device->m_Pending)
       mask = 0;
@@ -987,7 +1002,9 @@ DrawCapture *CaptureDelta(u32 device_va, const DrawCall &call) {
     for (const auto [dirty, base] : {std::pair{vs, kDeltaVertexF}, std::pair{ps, kDeltaPixelF}}) {
       ForEachGroupRun(dirty, [&](u32 first, u32 count) {
         const u32 group_bytes = count * kDeltaUnitBytes;
-        std::memcpy(to, bytes + base + first * kDeltaUnitBytes, group_bytes);
+        const u32 at = base + first * kDeltaUnitBytes;
+        std::memcpy(c.shadow + at, bytes + at, group_bytes);
+        std::memcpy(to, bytes + at, group_bytes);
         to += group_bytes;
       });
     }
