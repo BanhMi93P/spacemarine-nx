@@ -1,157 +1,263 @@
-<h1 align=center>renut_nx_ultimate_base</h1>
+<p align="center">
+  <a href="https://ko-fi.com/banhmi93p"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a>
+</p>
 
-<p align=center>The Renut renderer for Nintendo Switch ports of Xbox 360 games, with every universal fix and optimisation of the ports so far in one place.</p>
+<div align=center>
 
-Each Switch port of an Xbox 360 game here (Banjo-Kazooie: Nuts & Bolts, Kameo, Halo 3, Viva Piñata, Ridge Racer 6, Sonic &
-All-Stars Racing Transformed, Blur, Pac-Man CE DX, Bangai-O HD and the others) carries its own copy of
-[reNut](https://github.com/masterspike52/reNut)'s Direct3D-level renderer on deko3d, and each copy fixed things the others
-never met. This repository puts them together: [katamari-nx](https://github.com/ChanseyIsTheBest/katamari-nx) 1.0.1 with
-the universal fixes and optimisations of the other ports applied to it, port by port, each with its source, its tests and
-its switch. A new port starts from here instead of from one game's copy.
-
-> [!NOTE]
-> As checked in, this builds **Beautiful Katamari**: the game layer (code generation manifest, hooks, keys, hand-written
-> functions) is katamari-nx's. The renderer, the shader translator, plume, the SDK and the tools are the shared part. You
-> need your own copy of a game to build anything; this repository holds no game files and no code generated from a game.
-
-## What's in it
-
-Every fix, with its source port and commit, the evidence for it, how it was tested here and its switch, is in
-[docs/ultimate-fixes.md](docs/ultimate-fixes.md); [docs/changelog.md](docs/changelog.md) has one line per port. In short:
-
-<div align="center">
-
-| Area | What the base has | From |
-| --- | --- | --- |
-| Clipping, geometry, depth | the user clip enable at every command list, the game's clip plane for every vertex shader, both cull bits, vertex kill only when every vertex is killed; strip restarts, export-only shaders, finite vertex floats, missing inputs; the game's depth bias, compressed depth decompressed before a read, the EDRAM depth restore; `invariant gl_Position` so depth-equal passes cover the same pixels | rr6-nx, kameo-nx, vivapinata-nx, keflings-nx, halo3-nx, sasrt-nx, dishonored-nx |
-| Textures, targets, resolves | the fetch constant over SetTexture's pointer, fetch signs, exponents and integer formats, volumes, DXT3A; Kameo's hand-overs, gamma targets, 16-bit fixed targets, one EDRAM view through another, resolves that keep their target, occlusion queries; the 7e3 clamp; zero-level textures watched until their data comes | rr6-nx, kameo-nx, halo3-nx, sasrt-nx, vivapinata-nx, blur-nx, dishonored-nx |
-| Command buffers, memexport | replays inheriting the running device, recorded shader binds, memexport in place, tiles run once for every predicated tile | halo3-nx, sasrt-nx, vivapinata-nx |
-| Shader translator and passes | each fetch's own filters and LOD bias, the cube op, tessellation, indexed literals, raw vertex fetch; the fetch spec, plain fetches, the shader rounds (GPU items with in-run A/B targets), early alpha kill, the vertex fetch types | vivapinata-nx, kameo-nx, sasrt-nx, banjo-nx, feedingfrenzy-nx, dishonored-nx |
-| Renderer speed | small captures, the stream cache, NEON delta masks, the texture memo, specialised pipelines, resolves skipped or copied, the render queue as a lock-free ring, dynamic resolution, SMAA | bangaio-nx, kameo-nx, sasrt-nx, vivapinata-nx, sa2-nx, dishonored-nx |
-| Generated code and machine copies | the post-codegen passes (flush-mode flow, single floats, vector forms, dcbz as DC ZVA, stack forwarding); machine copies of hot functions in place, with whole-program register liveness and a guard that compares them with the original | banjo-nx, sa2-nx, sasrt-nx, blur-nx, katamari-nx |
-| Memory, threads, audio, SDK | a memory governor, guest thread stacks pooled (8 MB each), the SDK in the Switch's LTO and PGO, event waits on an address, lock-free XMA kicks (off), the XMA frame cache, rumble, guest sign-in for players 2-4, the time asleep not reaching the game, multi-disc games, LZ4-packed game files | sasrt-nx, blur-nx, feedingfrenzy2-nx, mk9-nx, ds3-nx, LostOdysseyRecomp |
+<img src="tools/switch/icon/icon.jpg" alt="Warhammer 40,000: Space Marine" width="30%">
 
 </div>
 
-Each fix keeps its source port's switch name. Nearly all are on by default; [docs/off-by-default.md](docs/off-by-default.md)
-lists the ones that are not and why (a fix one game needs that breaks another's picture, a faster form that is not exact,
-a speed-up the console measured as slower, a trial). Any of them can be set from a game's toml.
+<h1 align=center>Warhammer 40,000: Space Marine — Nintendo Switch (deko3d)</h1>
 
-## Defaults a new port settles
+<p align=center>Static recompilation of <b>Warhammer 40,000: Space Marine (Xbox 360, TU 0.0.4.3)</b> running natively on Nintendo Switch via <b>ReXGlue</b> and <b>reNut's deko3d backend</b> (<code>spacemarine-nx.nro</code>) with built-in Title Update &amp; Exterminatus DLC STFS installer, PGO+LTO optimization, and precompiled + predicted Maxwell shaders.</p>
 
-- **SMAA is on** (`banjo_renut_smaa`) but runs only right after the draw whose pixel shader is listed in
-  `banjo_renut_smaa_after_ps`: until a game lists its own final composite (the last full-screen draw before the HUD), the
-  10 s log line says "SMAA ... 0 frames". `banjo_renut_diag_draw_log_s` logs a frame's draws to find it.
-- **MSAA is off** (`msaa_level` 1). A game's own sample count changes its picture: the port's decision.
-- **The keys of off-by-default.md section 1** fix one game's picture and break another's: a game turns one on only after
-  its own comparison shows the same fault.
-- **The machine copies' register liveness** relies on the 360 calling convention: check it on the game with
-  `tools/cc_entry_census.py` and `tools/cc_exit_census.py` ([docs/building.md](docs/building.md)).
-- **Guest thread stacks are 8 MB** (`switch_guest_stack_mb`); a game with deep recursion sets 16.
-- **Translator and pass changes** take effect when the game's shader package is made again; before a console
-  measurement, build its DKSH cache (`tools/deko3d_variant_cache.py`) so a first run does not compile while it draws.
+> [!NOTE]
+> **You need your own copy of the game.** This repository contains no game files, no decrypted executables, no shaders compiled from copyrighted sources, and no recompiled code generated from the game. Everything derived from your copy is generated on your own PC when building.
 
-## State
+---
 
-> [!WARNING]
-> **The base itself (Beautiful Katamari) has not run on a real console.** Ridge Racer 6 has, on the base
-> (2026-11-08: [docs/ultimate-fixes.md](docs/ultimate-fixes.md), "Ridge Racer 6 on the console"), and most later
-> ports carry their source port's console measurements.
+## Table of Contents
 
-- Every port builds for the Switch (the everyday NRO, a guard NRO and an LTO + PGO NRO) and for the PC.
-- Each was tested here with Beautiful Katamari: the PC verify (the CPU verify and the guard on every machine copy:
-  0 differences), Ryujinx runs, the shader difftests for the shader passes, as its row in ultimate-fixes.md says. Menus,
-  the hub and a new game through to the practice room run with no errors logged, and the Switch build's picture matches
-  the PC's.
-- Katamari does not record command buffers, use memexport, draw 7e3 targets or bind textures by fetch constant alone, so
-  the fixes for those are only build-tested here; their source ports tested them.
-- The PGO profile in `pgo/` is katamari-nx 1.0.0's (the hooked form, no SDK counts); `pgo-inplace/` (the in-place copies'
-  profile) is empty: a port trains its own.
+1. [How to Install](#how-to-install)
+2. [Sphaira 39-Bit NSP Forwarder & 4-Core Unlock](#sphaira-39-bit-nsp-forwarder--4-core-unlock)
+3. [Title Update (0.0.4.3) & Optional Exterminatus DLC Installer](#title-update-0043--optional-exterminatus-dlc-installer)
+4. [Verified File Sizes & Checksums](#verified-file-sizes--checksums)
+5. [Controls (Optimized for Nintendo Switch)](#controls-optimized-for-nintendo-switch)
+6. [In-Game Settings Menu & Graphics Options](#in-game-settings-menu--graphics-options)
+7. [Performance, Clocks & Recommended Overclock](#performance-clocks--recommended-overclock)
+8. [How It Works](#how-it-works)
+9. [Build](#build)
+10. [Contributors](#contributors)
+11. [Legal](#legal)
 
-## Starting a port from it
+---
 
-[docs/porting-a-360-game-prompt.md](docs/porting-a-360-game-prompt.md) is the whole order of work, as a prompt for a
-coding-agent session. In short:
+## How to Install
 
-1. Swap the game layer: `app/renut_manifest.toml` (the code generation config), the game's keys and fixes
-   (`app/src/katamari_*`, `app/src/cpu/hot`), its tomls (`app/katamari_switch*.toml`, `tools/make_katamari_tomls.py`,
-   `dist/switch/katamari-nx`) and its icon.
-2. Bind the D3D hooks to your game's own functions. They are bound to Katamari's addresses (XDK 2.0.5632); a game on
-   another XDK needs its own device layout ([docs/xdk-notes.md](docs/xdk-notes.md) has what ports at XDK 2.0.11164 met).
-   Some hook bodies wait for a game's own function ([docs/ultimate-fixes.md](docs/ultimate-fixes.md), "Needs the game's
-   own function address").
-3. Build as [docs/building.md](docs/building.md) describes: the PC build first (it runs the code generator and the
-   post-codegen steps, and builds the shader translator), then the shaders, then the NRO; then the tests.
-4. Settle the defaults above, then make its web installer from
-   [renut_nx_ultimate_installer](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_installer).
+> [!IMPORTANT]
+> **Required Xbox 360 Game Version:** Use the matching retail release below — builds with another `Title ID` / `Media ID` have different executables and will **not** work:
+> - **Release / Region:** `Warhammer 40,000 - Space Marine (USA, Europe)` — Xbox 360 Retail
+> - **Title ID:** `5451082C`
+> - **Media ID:** `2122F82E`
+> - **Base Executable:** `default.xex` (Base `0.0.0.3`)
+> - **Required Title Update:** **Title Update (`0.0.4.3`)** — `tu00000003_00000000` (`5451082C`) or extracted `default.xexp`
+>
+> Verify your files against [Verified File Sizes & Checksums](#verified-file-sizes--checksums) below.
+
+Extract the release archive to the root of your Switch SD card (`sdmc:/`), then copy your extracted Xbox 360 **Warhammer 40,000: Space Marine** game files into `sdmc:/switch/spacemarine-nx/game/` (or `game_root/`):
+
+```text
+sdmc:/switch/spacemarine-nx/
+  spacemarine-nx.nro         <- Main recompiled Nintendo Switch executable (PGO + LTO Release)
+  spacemarine-nx.toml        <- Release settings (540p + FSR 1 Lite defaults, warn-only logging)
+  deko3d_shaders.bin         <- Precompiled + predicted Maxwell DKSH shader cache (10,185 variants)
+  game/                      <- Your extracted Xbox 360 dump (default.xex, data/, ...)
+  update/                    <- Required TU 0.0.4.3 STFS package (tu00000003_00000000) or extracted default.xexp
+  dlc/                       <- Optional: Exterminatus DLC STFS package (7C978B825C62D7D9CA0369D568AF3DA0654C897E54)
+```
+
+> [!NOTE]
+> The release `spacemarine-nx.toml` sets `log_level = "warn"`, `renut_gpu_profile = 0.0`, `banjo_show_profiler = false`, and `switch_perf_count_calls = false` to minimize SD card overhead during gameplay. If you previously ran a test build, delete any old `pgo/` or `logs/` data inside `sdmc:/switch/spacemarine-nx/`.
+
+---
+
+## Sphaira 39-Bit NSP Forwarder & 4-Core Unlock
+
+**Album applet mode does not have enough memory.** Launch the port via a **39-bit NSP forwarder created with Sphaira** (recommended — unlocks 4-core CPU mode) or full-RAM Title Takeover (`R` + launch any installed game -> hbmenu, 3 cores).
+
+### Step-by-Step Sphaira Setup (39-Bit + 4-Core Unlock)
+
+1. Open **Sphaira** on your Nintendo Switch (via Title Takeover or Homebrew Menu).
+2. Navigate to `sdmc:/switch/spacemarine-nx/` and select `spacemarine-nx.nro`.
+3. Open **Options -> Install Forwarder** (NSP forwarder creator):
+   - Make sure **39-bit address space** is enabled (required for Xbox 360 virtual memory mapping).
+   - Set the title name (e.g. `Warhammer 40,000: Space Marine`) and install to your Home Menu.
+4. **Activate 4-Core Mode (Two-Launch Flow):**
+   - `spacemarine-nx.toml` runs with `banjo_system_core = 2` (`banjo_system_core_xma = true`), keeping XMA audio and background work on Core `3` while allowing game threads to use Core `3` alongside Cores `0–2`.
+   - **1st launch:** Start the forwarder from the Home Menu. The runtime detects its forwarder Title ID and automatically writes `sdmc:/atmosphere/contents/<ForwarderTitleID>/exefs/main.npdm` granting access to CPU Cores `0–3`.
+   - **Close and relaunch once:** Exit the app and launch the forwarder a **2nd time** so Atmosphère loads the newly written `main.npdm`.
+   - All launches from the 2nd launch onward run across **4 CPU cores** (`0xF`).
+   - *Note:* If you run through standard hbmenu / Title Takeover instead of a Sphaira forwarder, the port still boots cleanly in 3-core mode.
+
+---
+
+## Title Update (0.0.4.3) & Optional Exterminatus DLC Installer
+
+- **Required Title Update:** **Title Update (`0.0.4.3`, Title ID `5451082C`)** — required for executable hooks, stability, and DLC compatibility.
+- **How to install TU `0.0.4.3`:** Place either the raw Xbox 360 STFS package (`tu00000003_00000000`) OR the extracted patch files (`default.xexp`, `update/` data) inside `sdmc:/switch/spacemarine-nx/update/` (or `Update/`).
+- **Optional DLC (`dlc/`):** Drop the raw Xbox 360 STFS *Exterminatus* DLC package (`7C978B825C62D7D9CA0369D568AF3DA0654C897E54`) into `sdmc:/switch/spacemarine-nx/dlc/`.
+- **Automatic on startup:** On boot, the 4-second startup splash and built-in STFS installer unpacks any queued `update/` and `dlc/` STFS packages cleanly before launching the game.
+
+---
+
+## Verified File Sizes & Checksums
+
+Use the tables below to verify that your release files and Xbox 360 inputs match the tested build.
+
+### Release Distribution Files (`switch/spacemarine-nx/`)
+
+<div align="center">
+
+| File | Size | SHA-256 | MD5 |
+| --- | --- | --- | --- |
+| `spacemarine-nx-v1.0.0.zip` | `64,085,888 B` (`61.12 MiB`) | `cde852f0a3b9ee197fed3235054d2fec5cf889fb5aec664874f1b2c4c88ef618` | `cbb50420b91e2b2b127b984d6a9550ba` |
+| `spacemarine-nx.nro` (`PGO+LTO Release`) | `114,633,412 B` (`109.32 MiB`) | `348c9c3c52b0d6dbd5f872bbbe7b293e783397b1620e4f997534e20bbe2a2e6f` | `6120594f24a96472884810807c520604` |
+| `spacemarine-nx.toml` (release defaults) | `2,431 B` | `063407c6603e12b50f6a99e47ec52594d5c1b27d24bfc65303ecc7fcee04277a` | `f5dda1874a193315c90f378825986a26` |
+| `deko3d_shaders.bin` (`10,185` Maxwell DKSH variants) | `32,949,892 B` (`31.42 MiB`) | `f48c9db3218bdd37b11bbe5718ea6e8ba923c93733db01ab09ab4aa0a0d9ccca` | `a0a60a436e4eea07feb6c87d52da14aa` |
+
+</div>
+
+### Tested Base Executable (`game/`), Title Update (`update/`) & DLC (`dlc/`)
+
+<div align="center">
+
+| File | Version / ID | Size | SHA-256 | MD5 |
+| --- | --- | --- | --- | --- |
+| `game/default.xex` | Base `0.0.0.3` (`5451082C` / `2122F82E`) | `18,989,056 B` (`18.11 MiB`) | `0d16360741f908b1e8210b1868eecaab0753eb80985812076e1bf8e10500dd4a` | `951a42c7238609c5e2e2e6488e4feb6f` |
+| `update/tu00000003_00000000` | Title Update `0.0.4.3` STFS (`5451082C`) | `16,769,024 B` (`15.99 MiB`) | `ef2b45251635475524e72135a19d44a5d80f031ab571a032c52cb18371e61eb9` | `43b5b5ae3e8aba367f35345f4eb08085` |
+| `update/default.xexp` *(extracted TU)* | Title Update `0.0.4.3` Patch (`5451082C`) | `2,050,048 B` (`1.96 MiB`) | `65dd93fcc8bf85d039cab2280e63f40a3d2c2aba3e5bda2135bf4c72eb857b1e` | `530a0796dab4c55d5d03ae4a05b867f8` |
+| `dlc/7C978B825C62D7D9CA0369D568AF3DA0654C897E54` | *Exterminatus* DLC STFS (`5451082C`) | `352,854,016 B` (`336.51 MiB`) | `8fc0ce47b55dcb01f9113b2cf57cbf52fc37839999bfc2337fba090a3d8424d3` | `5ff84c35416768dfa869a07cc4cf1d8e` |
+
+</div>
+
+---
+
+## Controls (Optimized for Nintendo Switch)
+
+Menus preserve standard Nintendo Switch navigation (`input_xbox_layout = false`: **`A` = Confirm**, **`B` = Back**), while gameplay actions are selectively remapped (`sm_remap_gameplay_buttons = true` via `Gameplay Controls`) so Space Marine's combat feels native on Switch face buttons:
+
+<div align="center">
+
+| Switch Input | Menu / Pause Screen | In-Game Combat / Action |
+| --- | --- | --- |
+| **`Y`** *(Left)* | — | **Melee Strike** |
+| **`X`** *(Top)* | — | **Stun / Alt Strike** |
+| **`A`** *(Right)* | **Confirm / Select** | **Use / Execute / Fury** |
+| **`B`** *(Bottom)* | **Back / Cancel** | **Evade / Jump Pack** |
+| **`ZL`** / **`ZR`** | Page / Trigger | Aim / Zoom &amp; Fire |
+| **`L`** / **`R`** | Tab / Bumper | Swap / Grenade |
+| **Left / Right Stick** | Navigation / Camera | Move (Sprint on `LS` click) / Camera |
+| **D-Pad** | Navigation | Weapon Selection (`1–4`) |
+| **`+` (Plus)** | Pause / Confirm | Pause Menu |
+| **`−` (Minus)** | — | Objectives / Status |
+| **`+` + `−`** *(Hold 400 ms)* | **Open / Close In-Game Settings &amp; Graphics Menu** | **Open / Close In-Game Settings &amp; Graphics Menu** |
+
+</div>
+
+> [!TIP]
+> Prefer original Xbox combat bindings? Disable `Gameplay Controls` live in `+` + `−` (or set `sm_remap_gameplay_buttons = false` in `spacemarine-nx.toml`; takes effect on restart). Menus stay Switch-native `A=Confirm / B=Back` unless you also change `Controls Layout` (`input_xbox_layout = true`).
+
+---
+
+## In-Game Settings Menu & Graphics Options
+
+Hold **`+` + `−`** (400 ms) at any time to open the live overlay menu (settings save automatically to `spacemarine-nx.toml`).
+
+### Release Defaults & Display Scaling
+- **Internal Resolution (`banjo_renut_render_height_handheld`):** **`540p (960×540)` *(Release Default)***, `648p (1152×648)`, or `720p (1280×720)` — switches cleanly in real time on menu close.
+- **Upscaling Filter (`banjo_renut_upscale_filter`):** `Bilinear` (`0`), `Bicubic` (`1`), `FSR 1 Full` (`2`), `Nearest` (`3`), **`FSR 1 Lite` (`5`, *Release Default*)**, or `MAKO` (`6`, with `renut_mako_fast` &amp; `renut_mako_sharpness`).
+- **Anti-Aliasing (`banjo_renut_smaa`):** **`Off` *(Release Default*)** / `On` (3-sample quad-row SMAA when enabled).
+- **World / Character Shadow Resolution (`sm_world_shadow_res`, `sm_local_shadow_res`):** **`Medium` (`533` / `341`, *Release Default*)**, `Full` (`800` / `512`), or `Off` (live on close).
+- **Shadow Casters (`sm_shadow_casters`):** **`All` *(Default*)**, `World Only`, `Characters`, `No Small Props`, or `Off` (live).
+- **Motion Blur (`sm_motion_blur`):** `Full`, **`Reduced` *(Release Default — object velocity off*)**, or `Off` (live).
+
+### 12 Engine / GPU / CPU Optimization Toggles (SpaceMarine/Graphics)
+All 12 toggles default to **`On` / `Full` / `Game`** for full visual fidelity and can be tuned in real time (except items marked `*`):
+1. **`1. SSAO`** (`sm_ssao`): Screen-space ambient occlusion pass *(live, high GPU gain when Off)*.
+2. **`2. Post Precision`** (`renut_post_process_precision`): `High (16-bit)` / `Game (8-bit)` *(live on menu close)*.
+3. **`3. Bloom`** (`sm_bloom`): `Full` / `Reduced` / `Off` *(live)*.
+4. **`4. Distortion FX`** (`sm_distortion`): Heat haze &amp; plasma distortion *(live)*.
+5. **`5. Depth of Field`** (`sm_dof`): DoF blur pass *(live)*.
+6. **`6. Skin SSS Blur`** (`sm_skin_blur`): Character skin subsurface scattering blur *(live)*.
+7. **`7. Aniso Filter`** (`banjo_renut_anisotropy_cap`): `Game` / `4x` / `2x` / `Off` *(`*` restart required)*.
+8. **`8. World Occ Blur`** (`sm_wocc_blur`): World ambient occlusion blur pass *(live)*.
+9. **`9. Decals`** (`sm_decals`): Screen-space projected blood &amp; scorch decals *(live)*.
+10. **`10. Soft Particles`** (`sm_particles`): `Full` / `Reduced` / `Off` *(live, heavy explosion gain)*.
+11. **`11. Cloth Physics`** (`sm_cloth`): Havok character/banner cloth simulation jobs *(live, CPU gain)*.
+12. **`12. Texture Quality`** (`sm_texture_quality`): `Full` / `Half` mip drop *(`*` restart required)*.
+
+- **Overlay &amp; Debug Options:** **`FPS Counter`** (`banjo_show_fps = true` default), `CPU/GPU Profiler`, `GPU Pass Profiler`, `Menu Opacity` (`0` default), `Log Level` (`warn` default), and `Gameplay Controls`.
+
+---
+
+## Performance, Clocks & Recommended Overclock
+
+- **Stock Clocks Performance (Playable):** With the default release settings (`540p` + `FSR 1 Lite`, `SMAA Off`, `Medium` shadows, `Reduced` motion blur, 4-core forwarder) and **stock Switch clocks (no overclock)**, the game is **playable**, though **frame rate dips will still occur in wide open areas and heavy enemy combat scenes**.
+- **Recommended Mild Overclock (OC):** Applying a **mild overclock (OC)** to CPU, GPU, and RAM is **encouraged for a much steadier FPS** across large arenas and Horde/combat encounters:
+
+> [!IMPORTANT]
+> **Recommended Mild Overclock (Nintendo Switch):**
+>
+> <div align="center">
+>
+> | Component | Recommended Clock | Notes |
+> | --- | --- | --- |
+> | **CPU** | **`1224–1581 MHz`** | Smooths heavy AI, Havok physics, and multi-enemy combat bottlenecks |
+> | **GPU** | **`460–768 MHz`** | `460.8 MHz` handheld is active automatically (`614–768 MHz` gives strong headroom for `648p`/`720p` and SMAA) |
+> | **RAM** | **`1331–1600 MHz`** | Reduces memory-bandwidth pressure on shadow resolves, post-FX, and 3D scene targets |
+>
+> </div>
+
+<details>
+<summary>Nintendo Switch Overclocking &amp; Voltage Safety Guide (from switch-oc-suite / EOS)</summary>
+
+Higher CPU/GPU/RAM clocks on Switch typically require **Nintendo Switch OC Suite / EOS** or **`sys-clk`**:
+- **switch-oc-suite / EOS** (includes undervolt &amp; higher Mariko/Erista clocks): [switch-oc-suite](https://github.com/hanai3Bi/Switch-OC-Suite) / [EOS Overclocking Guide](https://www.switch-eos.org/Guide/Overclocking/)
+- **sys-clk:** [RetroNX/sys-clk](https://github.com/retronx-team/sys-clk)
+
+> [!CAUTION]
+> **Overclock at your own risk.** Never exceed safe voltage/frequency limits for your Switch revision (Erista vs Mariko / OLED), monitor battery/SoC temperatures, and remember modded consoles risk bans if connected online without protection.
+
+</details>
+
+---
+
+## How It Works
+
+- **Static Recompilation + PGO + LTO (`renut_nx_ultimate_base`):** [ReXGlue](https://github.com/rexglue/rexglue-sdk) statically recompiles **Warhammer 40,000: Space Marine (Base `0.0.0.3` + TU `0.0.4.3`)** PowerPC code into ARM64 C++ paired with **`286`** register-localized hot functions (`SASRT_HOT_IN_PLACE=ON`), Profile-Guided Optimization (**`679` `.gcda` files** merged from real Nintendo Switch gameplay, verified **0 coverage mismatch warnings**), and **10-job ARM64 LTO**.
+- **Native `deko3d`-Only Renderer &amp; Horizon Fixes:** Uses **reNut** directly on `deko3d` (no NVK/Vulkan runtime) with `libnx 4.10+` (`tls_array` at `0x180` for Horizon OS 21.0.0+ safety), lock-free XMA kicks (`banjo_system_core = 2`, XMA decoding on Core `3`), and `store_cards` frame-pointer exclusion (`236,534` stack stores left plain).
+- **Space Marine Visual &amp; Bottleneck Fixes:**
+  - Fixed 3D colour LUT R/B channel swap on deko3d, bloom/resolve wipe ordering (`blur_renut_wipe_overwritten = true`), selective `DrawNeedsFullPath` fast-draw dispatch (`99.8%–99.9%` `FastDrawLocked` hit rate), and `Motion Blur = Off` UNORM `0.5` zero-velocity clearing (`DrawAction::ClearHalf`).
+  - Eliminated per-frame `1200×720` `UI colour target` recreation at `540p`/`648p` (`MakeUiTarget`), per-frame SMAA framebuffer command-stage drains (`renut_smaa_target_framebuffers` + `--bound` utility textures), fast-pipeline cache conflicts (`kFastPipelines = 16384`), and alternate-format resolve destination thrashing (`g_rt_alt` cache in `textures.cpp`).
+- **Offline Maxwell Shader Passes &amp; Variant Prediction:** All **`1,982`** game/TU/DLC shaders (`869` PS + `1,113` VS) are optimized offline (`plainfetch` across `789` PS, `fetchconv` across `338` PS, `pwl_exact`, `nan7e3`, `jumpsel`, `negabs`, `selarm`, `dowhile2`, `switchif` with `uam110-sw8-bnx7` patches 9–19) and precompiled with **`deko3d_variant_predict.py`** (`28,605` predicted pipelines -> **`10,185` DKSH variants** in `deko3d_shaders.bin`).
+
+---
 
 ## Build
 
-Windows, LLVM clang and the VS Build Tools for the PC build; devkitA64, libnx and deko3d from
-[devkitPro](https://devkitpro.org) for the Switch; Python; and your own copy of the game. The whole process is in
-[docs/building.md](docs/building.md).
+Requires a Windows toolchain setup with LLVM Clang, [devkitPro](https://devkitpro.org) (`devkitA64`, `libnx` 4.10+, `deko3d`), Python 3.11+, and your own legally dumped Xbox 360 copy of **Warhammer 40,000: Space Marine** + TU `0.0.4.3`. See [docs/building.md](docs/building.md) and [docs/PERF.md](docs/PERF.md) for full details.
 
 <div align="center">
 
 | Folder | Contents |
 | --- | --- |
-| `app/` | The game layer and the renderer (`app/src/renut_engine/gpu`), the shader translator (`app/thirdparty/reblue-XenosRecomp`), plume, the CMake project ([app/README.md](app/README.md)) |
-| `sdk/` | ReXGlue SDK with the Horizon layer and the code generator changes |
-| `tools/` | Code generation steps, build and test scripts, shader tools, the difftests (`tools/difftest`) |
-| `pgo/` | katamari-nx's PGO profile (counts of which code ran, no game code or data) |
-| `dist/` | The settings of the test builds |
-| `docs/` | The documentation (below; [docs/README.md](docs/README.md) is its index) |
-| `shaders/` | masseffect-nx's old shader tools, not used by Renut's build ([shaders/README.md](shaders/README.md)) |
+| `app/` | Space Marine runtime hooks, `sm_game_menu` &amp; `sm_graphics_options` live menu, `sm_input_remap`, `sm_startup_overlay` TU/DLC STFS installer, reNut `deko3d` renderer, and hot codegen configs (`286` in-place functions) |
+| `sdk/` | ReXGlue SDK with Nintendo Switch (`Horizon OS` / `libnx 4.10+`) layer and PPC-to-C++ code generator |
+| `tools/` | `deko3d` GLSL optimizer (`deko3d_glsl_opt.py`), DKSH cache &amp; variant predictor (`deko3d_variant_cache.py`, `deko3d_variant_predict.py`), PGO tools (`pgo_merge.py`), and asset embedder (`gen_embedded_assets.py`) |
+| `pgo-inplace/` | Real-Switch PGO profile counts (`679` `.gcda` files — branch counts only, zero game code or data) |
+| `dist/` | Release configuration templates (`spacemarine-nx.toml`, SD quick-start `README.txt`) |
+| `docs/` | Port performance logs, build guide, and renderer references |
 
 </div>
 
-## Documentation
+---
 
-| Page | What it is |
-| --- | --- |
-| [docs/README.md](docs/README.md) | The index: where to start for each task, and what each page is |
-| [docs/building.md](docs/building.md) | Building, code generation, the shaders, the Switch builds, PGO, the installer, tests |
-| [docs/porting-a-360-game-prompt.md](docs/porting-a-360-game-prompt.md) | Starting a new port from the base: the order of work and the rules |
-| [docs/ultimate-fixes.md](docs/ultimate-fixes.md) | Every fix the base took, with its source, evidence, tests and switch |
-| [docs/changelog.md](docs/changelog.md) | One line per port |
-| [docs/off-by-default.md](docs/off-by-default.md) | The switches that are off by default, and why |
-| [docs/optimising-functions.md](docs/optimising-functions.md) | The hot-function method: machine copies and hand-written natives (Katamari's numbers) |
-| [docs/hand-and-machine-optimising-guide.md](docs/hand-and-machine-optimising-guide.md) | sasrt-nx's guide to the same, with its later tools |
-| [docs/sasrt-batch-cc2.md](docs/sasrt-batch-cc2.md) | The machine copies' register liveness and stack forwarding, and the calling-convention traps |
-| [docs/xdk-notes.md](docs/xdk-notes.md) | What ports at later XDKs met |
-| [docs/katamari-notes.md](docs/katamari-notes.md), [docs/codegen-crash-fixes.md](docs/codegen-crash-fixes.md) | katamari-nx's notes and crash fixes: the worked example |
-| [renut-nx's docs](https://github.com/ChanseyIsTheBest/renut-nx/tree/master/docs) | The method docs the base was built on: the renderer guide, the enhancements reference, deko3d, PGO and LTO |
+## Contributors
 
-## Credits
+- **[BanhMi93P](https://github.com/BanhMi93P)**
 
-- **ChanseyIsTheBest** — the ports and this base.
-- **[Tom Clay](https://github.com/rexglue/rexglue-sdk)** — the ReXGlue SDK, built on the work of the
-  **[Xenia](https://xenia.jp)** team.
-- **reNut and [masterspike52](https://github.com/masterspike52/reNut)** — reNut's Direct3D-level renderer (reused with its
-  author's permission); reNut's own contributors are credited in [app/README.md](app/README.md).
-- **[StevensND](https://github.com/StevensND/nfsmw-nx)** — nfsmw-nx: the Switch layer of the SDK and much of the method.
-- **[nebadasSwifty](https://github.com/nebadasSwifty/masseffect-nx)** — masseffect-nx.
-- **[hedge-dev](https://github.com/hedge-dev/XenosRecomp)** — XenosRecomp, the Xenos shader translator.
-- **[plume](https://github.com/renderbag/plume)** (from UnleashedRecomp), **[deko3d](https://github.com/devkitPro/deko3d)**
-  and **[uam](https://github.com/devkitPro/uam)** by fincs, with SwitchWakerHD's uam patches.
-- **[devkitPro](https://devkitpro.org) and [switchbrew](https://github.com/switchbrew/libnx)** — devkitA64 and libnx.
-- **[KhronosGroup](https://github.com/KhronosGroup/SPIRV-Cross)** — SPIRV-Cross.
-- The ports whose fixes are here: [renut-nx](https://github.com/ChanseyIsTheBest/renut-nx),
-  [katamari-nx](https://github.com/ChanseyIsTheBest/katamari-nx), [kameo-nx](https://github.com/ChanseyIsTheBest/kameo-nx),
-  [bangaio-nx](https://github.com/ChanseyIsTheBest/bangaio-nx), [pacman-nx](https://github.com/ChanseyIsTheBest/pacman-nx),
-  [keflings-nx](https://github.com/ChanseyIsTheBest/keflings-nx), [sa2-nx](https://github.com/ChanseyIsTheBest/sa2-nx),
-  [futari-nx](https://github.com/ChanseyIsTheBest/futari-nx),
-  [feedingfrenzy-nx](https://github.com/ChanseyIsTheBest/feedingfrenzy-nx), the Halo 3, Viva Piñata, Ridge Racer 6, Sonic &
-  All-Stars Racing Transformed, Blur and Feeding Frenzy 2 ports, [dishonored-nx](https://github.com/cznn999/dishonored-nx)
-  (cznn999), mk9-nx (Thorhax), ds3-nx (VasilkovND) and LostOdysseyRecomp.
-- The other libraries listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+### Upstream Projects &amp; Libraries
+
+- **[ReXGlue SDK](https://github.com/rexglue/rexglue-sdk)** (Tom Clay) &amp; **[Xenia](https://xenia.jp)** — Xbox 360 static recompilation SDK &amp; OS emulation foundation.
+- **[reNut (`renut_nx_ultimate_base`)](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base)**, **[plume](https://github.com/renderbag/plume)**, **[XenosRecomp](https://github.com/hedge-dev/XenosRecomp)** — Direct3D9/Xenos renderer &amp; shader translation.
+- **[devkitPro](https://devkitpro.org)**, **[deko3d](https://github.com/devkitPro/deko3d)**, **[uam](https://github.com/devkitPro/uam)**, **[libnx](https://github.com/switchbrew/libnx)** — Nintendo Switch toolchain &amp; Maxwell GPU libraries.
+- See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for complete license notices.
+
+---
 
 ## Legal
 
-No affiliation with Microsoft, Nintendo or any game's publisher. This repository contains no game files and no code
-generated from a game. Users must provide their own legally obtained copy, and everything made from it (`app/generated/`,
-the shaders) is made on their own computer. Running homebrew requires custom firmware, which violates Nintendo's ToS and can
-get a console banned — your call.
+This project has no affiliation with Relic Entertainment, THQ, SEGA, Games Workshop, Microsoft, or Nintendo. This repository contains **no game files, no decrypted executables, no copyrighted assets, and no recompiled game code**. Users must supply their own legally obtained copy of **Warhammer 40,000: Space Marine** for Xbox 360 (plus Title Update `0.0.4.3`). Running homebrew on Nintendo Switch requires custom firmware; you are solely responsible for how you use it.
 
-Source code is provided under the GPL-3.0 License (see [LICENSE](LICENSE)), like the ports it builds on. The SDK keeps its
-BSD-3-Clause license (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+Source code is licensed under **GPL-3.0** ([LICENSE](LICENSE)); the SDK retains its **BSD-3-Clause** license and shader tools keep **MIT** licensing (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
