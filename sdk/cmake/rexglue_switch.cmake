@@ -172,10 +172,15 @@ function(rexglue_switch_add_nro target_name)
 
     # Changing the icon must re-run packaging even when executable sources are unchanged.
     set_property(TARGET ${target_name} APPEND PROPERTY LINK_DEPENDS "${ARG_ICON}")
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    set(_meta_txt "${CMAKE_BINARY_DIR}/nro_meta_${target_name}.txt")
+    file(WRITE "${_meta_txt}" "${ARG_NAME}\n${ARG_AUTHOR}\n")
     set(_dir "$<TARGET_FILE_DIR:${target_name}>")
     add_custom_command(TARGET ${target_name} POST_BUILD
         COMMAND "${REXGLUE_NACPTOOL}" --create "${ARG_NAME}" "${ARG_AUTHOR}" "${ARG_VERSION}"
             "${_dir}/${target_name}.nacp"
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../../tools/fix_nacp_utf8.py"
+            "${_dir}/${target_name}.nacp" "${_meta_txt}"
         COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:${target_name}>"
             "${_dir}/${target_name}.stripped.elf"
         COMMAND "${CMAKE_STRIP}" --strip-all "${_dir}/${target_name}.stripped.elf"

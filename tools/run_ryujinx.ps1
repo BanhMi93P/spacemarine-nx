@@ -1,28 +1,30 @@
-# katamari-nx: one emulator run of the NRO in the user's patched Ryubing with this port's own data folder
-# (docs/porting-start-here.md of banjo-nx: "Build and test essentials"). Started minimised; refuses to start while any
-# Ryujinx runs or when the free commit memory is under -MinCommitGB; stops only the process it started.
-#   powershell -File tools/run_ryujinx.ps1 -Seconds 300 -Name emu1 [-Toml <a katamari.toml with test keys>]
-# renut-ultimate (2026-11-07): its own data folder (ryu-data\renut-ultimate, made from katamari-nx's), and the NRO of
-# app\out\<-Build> copied to its SD at each run (katamari-nx's folder and NRO are left alone).
-param([int]$Seconds = 240, [string]$Name = "emu", [string]$Toml = "", [double]$MinCommitGB = 12, [string]$Build = "switch")
+# spacemarine-nx: one emulator run of the NRO in the patched Ryujinx with this port's own isolated data folder.
+# Started minimised; refuses to start while any Ryujinx runs or when the free commit memory is under -MinCommitGB;
+# stops only the process it started.
+#   powershell -File tools/run_ryujinx.ps1 -Seconds 180 -Name emu1 [-Toml <a spacemarine-nx.toml>]
+param([int]$Seconds = 240, [string]$Name = "emu", [string]$Toml = "", [double]$MinCommitGB = 4, [string]$Build = "switch_deko3d")
 $root = Split-Path -Parent $PSScriptRoot
-$ryu = "D:\New folder\Ryubing-src\ryubing\build\Ryujinx.exe"
-$data = "D:\New folder\ryu-data\renut-ultimate"
+$wsRoot = Split-Path -Parent $root
+$ryu = "G:\!Project\!port\Asuras Wrath\temp\ryujinx\build\Ryujinx.exe"
+$data = Join-Path $wsRoot "temp\ryu-data\spacemarine"
 # Ryujinx starts an NRO without argv: the app then takes REX_SWITCH_FALLBACK_EXE (app/CMakeLists.txt) as its own path.
-$sd = Join-Path $data "sdcard\switch\katamari-nx"
-$nro = Join-Path $sd "katamari-nx.nro"
+$sd = Join-Path $data "sdcard\switch\spacemarine-nx"
+$nro = Join-Path $sd "spacemarine-nx.nro"
 $out = Join-Path $root "out\emu_runs\$Name"
+if (-not (Test-Path $ryu)) { Write-Output "missing Ryujinx at $ryu"; exit 5 }
 if (Get-Process -Name Ryujinx -ErrorAction SilentlyContinue) { Write-Output "a Ryujinx is running (another port's?): not starting"; exit 2 }
 $os = Get-CimInstance Win32_OperatingSystem
-$freeCommit = ($os.TotalVirtualMemorySize - ($os.TotalVirtualMemorySize - $os.FreeVirtualMemory)) / 1MB
+$freeCommit = $os.FreeVirtualMemory / 1MB
 if ($freeCommit -lt $MinCommitGB) { Write-Output ("free commit memory {0:N1} GB < {1} GB: not starting" -f $freeCommit, $MinCommitGB); exit 3 }
-$built = Join-Path $root "app\out\$Build\renut.nro"
+$built = Join-Path $wsRoot "temp\build_$Build\renut.nro"
+if (-not (Test-Path $built)) { $built = Join-Path $root "app\out\$Build\renut.nro" }
 if (-not (Test-Path $built)) { Write-Output "no NRO at $built"; exit 4 }
+New-Item -ItemType Directory -Force $sd | Out-Null
 Copy-Item $built $nro -Force
-if ($Toml) { Copy-Item $Toml (Join-Path $sd "katamari.toml") -Force }
-# renut-ultimate (2026-11-11, port 78; sasrt-nx's idea 27): an NRO without the copies' guard forms (the everyday and
-# release builds) calls every native copy directly whatever the toml's guard keys say: say so before the run.
-$cache = Join-Path $root "app\out\$Build\CMakeCache.txt"
+if ($Toml) { Copy-Item $Toml (Join-Path $sd "spacemarine-nx.toml") -Force }
+# Guard/verify keys still report notes if the build cache is available and disables them.
+$cache = Join-Path $wsRoot "temp\build_$Build\CMakeCache.txt"
+if (-not (Test-Path $cache)) { $cache = Join-Path $root "app\out\$Build\CMakeCache.txt" }
 # renut-ultimate (2026-11-11, port 81; sasrt-nx's machine copies in place): an NRO with the copies in place (the
 # everyday and release builds) reads no copy's key and runs no guard, no counting form and no A/B target 70.
 $inPlace = (Test-Path $cache) -and (Select-String -Path $cache -Pattern '^SASRT_HOT_IN_PLACE:BOOL=(ON|1|TRUE|YES|Y)$' -Quiet)
@@ -43,9 +45,8 @@ if ($Toml -and -not $inPlace -and (Test-Path $cache) -and
 New-Item -ItemType Directory -Force $out | Out-Null
 $logs = Join-Path $sd "logs"
 if (Test-Path $logs) { Remove-Item -Recurse -Force $logs }
-$env:DOTNET_ROOT = "D:\New folder\dotnet10"
-# katamari-nx (2026-10-31): the run's own start time ($p.StartTime filtered nothing: every run copied every capture
-# the SD had ever kept, ~800 MB a run, 19 GB in out/emu_runs).
+Remove-Item (Join-Path $out "ryujinx_stdout.txt"), (Join-Path $out "ryujinx_stderr.txt") -ErrorAction SilentlyContinue
+# System dotnet is on PATH; only set DOTNET_ROOT if explicitly needed.
 $started = Get-Date
 $p = Start-Process -FilePath $ryu -ArgumentList @("-r", "`"$data`"", "`"$nro`"") -PassThru -WindowStyle Minimized `
      -RedirectStandardOutput (Join-Path $out "ryujinx_stdout.txt") -RedirectStandardError (Join-Path $out "ryujinx_stderr.txt")
@@ -56,7 +57,10 @@ if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force; Write-Output "stopped pi
 else { Write-Output "Ryujinx exited by itself (code $($p.ExitCode))" }
 Start-Sleep -Seconds 2
 if (Test-Path $logs) { Copy-Item -Recurse $logs (Join-Path $out "logs") -Force }
-# This run's captures move out of the SD (the SD's folder no longer grows); older ones there are left alone.
-Get-ChildItem $sd -Filter "*.png" -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $started } |
-    Move-Item -Destination $out -Force
+# Collect only top-level SD and sd/capturas PNGs (never recurse into game/ or Update/ junctions).
+$capDirs = @($sd, (Join-Path $sd "capturas")) | Where-Object { Test-Path $_ }
+foreach ($d in $capDirs) {
+    Get-ChildItem $d -Filter "*.png" -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $started } |
+        Move-Item -Destination $out -Force
+}
 Get-ChildItem $out -Recurse | Select-Object FullName, Length
