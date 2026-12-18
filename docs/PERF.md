@@ -76,3 +76,18 @@ Captured on real Nintendo Switch hardware (`CPU 1020 MHz`, `GPU 460.8 MHz`, `EMC
 - **Menu & Visual Fixes:**
   - Removed **`2. Shadow Filter`** (`sm_shadow_quality`, `RemapShadowPs`) and **`12. Mesh LOD`** (`sm_mesh_lod`) from `sm_game_menu.h`, `sm_graphics_options.h/.cpp`, and `draw.cpp` (remaining 12 settings cleanly renumbered; full original quality restored).
   - Fixed **`Motion Blur = Off`** diagonal screen smear: Space Marine velocity shaders (`0xD0D37E64933EE61A`, `0x59CC2FE64E75439F`, `0x3F9DB6EEF26E2AC9`) encode zero velocity at UNORM midpoint `0.5` (`vel * 0.5 + 0.5`), so clearing to `0.0` (`ClearBlack`) applied `-1.0` blur everywhere. Added `DrawAction::ClearHalf` (`0.5f, 0.5f, 0.5f, 0.5f`) in `sm_graphics_options.h/.cpp` and `draw.cpp`.
+
+## Round-5 `BANJO_PGO=use + LTO`, Resolve-Format Cache & Variant Predictor
+- **Real-Switch 17:11 Telemetry Verification (PGO-generate run, `banjo_pgo_1.stream`):**
+  - **UI Target & Framebuffer Drain Fixes Confirmed:** `UI colour target` recreations dropped from **~199/10 s -> `0`** across the entire session; command-stage drains dropped from **`199` / 10 s (`129.5–257.6 ms`) -> `0–17` / 10 s (`0.0–10.2 ms`)** (`0` `drains before an object went`).
+  - **Core 3 Spill Confirmed:** `banjo_system_core = 2` expanded CPU utilization to **`349% / 400%`** (`core 3 idle 5.1%`).
+  - **Per-Pass GPU Breakdown (`renut_gpu_profile = 10.0`, `40.223 ms/f` over 186 frames, down from `48.47–55.74 ms/f`):**
+    - `1200×720 color+depth` (`532.1` draws/f): **`21.842 ms`**
+    - `resolves`: **`4.466 ms`** (with `227–1,096` resolve destinations remade per 10 s for `another host format`)
+    - `600×360 color+depth` (`29.8` draws/f): **`3.051 ms`** | `800×800 depth` (`303.2` draws/f): **`2.821 ms`**
+    - `1200×720 color` (`1.0` draw/f): **`2.293 ms`** | `600×360 color`: **`1.258 ms`** | `depth resolves`: **`1.223 ms`**
+    - **SMAA (`--bound`)**: edges `1.064 ms` + weights `0.249 ms` + blend `0.202 ms` = **`1.515 ms`** total.
+- **Changes Applied in Round-5 (`W:\temp\build_switch_pgo_use`):**
+  1. **`BANJO_PGO=use + LTO` (`679` `.gcda` merged):** Merged `banjo_pgo_1.stream` (`11,206,123` B) via `tools/pgo_merge.py` into `pgo-inplace/` (`679` patched `.gcda` files, largest arc count `1,142,404,736`), and built pure release `spacemarine-nx.nro` (`114,633,412` B) with **`0`** coverage/missing-profile warnings.
+  2. **Alternate-Format Resolve Cache (`g_rt_alt` in `textures.cpp`):** Added bounded 16-entry / 48 MB `g_rt_alt` cache in `ResolveTarget` to park and reuse existing render-target textures when a guest resolve VA alternates host formats (e.g., `R16F <-> R8G8B8A8`), eliminating the `227–1,096` / 10 s `another host format` destination remakes.
+  3. **Variant Predictor (`tools/deko3d_variant_predict.py` + `tools/deko3d_variant_cache.py`):** Synced upstream predictor and ran on real-Switch `pipeline_list_sample.bin` (`1,082` sample records, `146/869` PS seen) -> predicted **`28,605` pipelines** across unseen shaders. Compiled at cutoff `0.0` (`--shipped-only --generic --runtime-log` merged onto existing cache): **`10,185` DKSH variants (`32,949,892` B, `0` failed)** in `W:\output\spacemarine-nx\deko3d_shaders.bin`.

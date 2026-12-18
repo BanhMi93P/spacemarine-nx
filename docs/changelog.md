@@ -1,6 +1,10 @@
 # Changelog
 
 ## `spacemarine-nx` Customizations & Port Updates
+- **2026-12-18 (Round-5 `BANJO_PGO=use + LTO`, Alternate-Format Resolve Cache & Variant Predictor):**
+  - Merged real-Switch `banjo_pgo_1.stream` (`679` `.gcda` files in `pgo-inplace/`, `0` coverage warnings) and built pure release `BANJO_PGO=use + LTO` `spacemarine-nx.nro` (`114,633,412` B; `gcov_info` absent).
+  - Added bounded 16-entry / 48 MB `g_rt_alt` alternate-format resolve cache in `app/src/renut_engine/gpu/render/textures.cpp` to stop `227–1,096` / 10 s `another host format` destination remakes.
+  - Synced upstream `tools/deko3d_variant_predict.py` & `tools/deko3d_variant_cache.py`, predicted `28,605` pipelines across all `1,982` shaders from `pipeline_list_sample.bin` (`1,082` records, `146/869` PS seen), and compiled **`10,185` DKSH variants (`32,949,892` B, `0` failed)** into `deko3d_shaders.bin`.
 - **2026-12-18 (Round-4 Root-Cause Switch Log Fixes + Menu/Motion Blur Fixes):**
   - Removed `Shadow Filter` (`sm_shadow_quality`, `RemapShadowPs`) and `Mesh LOD` (`sm_mesh_lod`) from `app/src/sm_game_menu.h`, `sm_graphics_options.h/.cpp`, and `draw.cpp` (renumbered remaining 12 settings cleanly).
   - Fixed `Motion Blur = Off` screen-smear bug by adding `DrawAction::ClearHalf` (`0.5f, 0.5f, 0.5f, 0.5f`) in `sm_graphics_options.h/.cpp` and `draw.cpp` (matches UNORM `0.5` zero-velocity encoding).

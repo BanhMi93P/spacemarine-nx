@@ -1318,6 +1318,99 @@ void CountRtRelease(const HostTexture *t, std::atomic<uint64_t> &n) {
     n.fetch_add(1, std::memory_order_relaxed);
 }
 
+// Alternate-format resolve destination cache: avoids retiring & reallocating 1200x720 / 600x360 render-target
+// textures when a guest EDRAM resolve destination VA alternates between two host formats (e.g. R16F <-> R8G8B8A8).
+uint64_t HostTextureBytes(const HostTexture &t);
+namespace {
+struct AltResolveTexture {
+  u32 va = 0;
+  plume::RenderFormat format = plume::RenderFormat::UNKNOWN;
+  uint64_t bytes = 0;
+  std::unique_ptr<HostTexture> t;
+};
+constexpr size_t kAltResolveMaxCount = 16;
+constexpr uint64_t kAltResolveMaxBytes = 48ull << 20;
+std::vector<AltResolveTexture> g_rt_alt;
+uint64_t g_rt_alt_bytes = 0;
+
+void UnlinkResolvePointersLocked(const HostTexture &t) {
+  std::erase_if(g_resolve_targets, [&t](const auto &entry) { return entry.second == &t; });
+  for (auto it = g_resolve_targets_previous.begin(); it != g_resolve_targets_previous.end();) {
+    auto &p = it->second;
+    if (p[1] == &t)
+      p[1] = nullptr;
+    if (p[0] == &t) {
+      p[0] = p[1];
+      p[1] = nullptr;
+    }
+    it = p[0] ? std::next(it) : g_resolve_targets_previous.erase(it);
+  }
+}
+
+void EvictAltResolveAtLocked(size_t i, bool retire) {
+  if (retire && g_rt_alt[i].t)
+    Retire(*g_rt_alt[i].t);
+  g_rt_alt_bytes -= g_rt_alt[i].bytes;
+  g_rt_alt.erase(g_rt_alt.begin() + std::ptrdiff_t(i));
+}
+
+void DrainAltResolveLocked() {
+  while (!g_rt_alt.empty())
+    EvictAltResolveAtLocked(g_rt_alt.size() - 1, true);
+}
+
+void DropAltResolveForVaLocked(u32 va) {
+  for (size_t i = g_rt_alt.size(); i-- > 0;) {
+    if (g_rt_alt[i].va == va)
+      EvictAltResolveAtLocked(i, true);
+  }
+}
+
+void ParkAltResolveLocked(u32 va, std::unique_ptr<HostTexture> &slot) {
+  slot->mips_pending = false;
+  ++g_texture_epoch;
+  BumpTextureBindings(*slot);
+  DepthHandOverForgetLocked(*slot);
+  UnlinkResolvePointersLocked(*slot);
+  if (TextureMemo &memo = TextureMemoFor(va); memo.va == va)
+    memo = {};
+  AltResolveTexture entry;
+  entry.va = va;
+  entry.format = slot->host_format;
+  entry.bytes = HostTextureBytes(*slot);
+  entry.t = std::move(slot);
+  g_rt_alt_bytes += entry.bytes;
+  g_rt_alt.push_back(std::move(entry));
+  while (!g_rt_alt.empty() && (g_rt_alt.size() > kAltResolveMaxCount || g_rt_alt_bytes > kAltResolveMaxBytes))
+    EvictAltResolveAtLocked(0, true);
+}
+
+bool TakeAltResolveLocked(u32 va, plume::RenderFormat format, RenderScale scale, const u32 desc[6],
+                          std::unique_ptr<HostTexture> &slot) {
+  if (g_rt_alt.empty() || !slot)
+    return false;
+  for (size_t i = g_rt_alt.size(); i-- > 0;) {
+    AltResolveTexture &e = g_rt_alt[i];
+    if (e.va != va || e.format != format || !e.t || !e.t->render_target || !e.t->texture ||
+        e.t->scale != scale || e.t->alloc_width != scale.Size(e.t->width) ||
+        e.t->alloc_height != scale.Size(e.t->height) ||
+        std::memcmp(e.t->desc, desc, 6 * sizeof(u32)) != 0)
+      continue;
+    std::unique_ptr<HostTexture> back = std::move(e.t);
+    EvictAltResolveAtLocked(i, false);
+    ParkAltResolveLocked(va, slot);
+    slot = std::move(back);
+    slot->used_frame = g_frame;
+    ++g_texture_epoch;
+    BumpTextureBindings(*slot);
+    if (TextureMemo &memo = TextureMemoFor(va); memo.va == va)
+      memo = {};
+    return true;
+  }
+  return false;
+}
+}  // namespace
+
 // GetResolveTextureLocked; 'fetch' receives the header's fetch constant.
 HostTexture *ResolveTarget(u32 texture_va, plume::RenderFormat format, RenderScale scale,
                            const d3d::TextureFetchConstant *header_format, bool depth,
@@ -1376,46 +1469,58 @@ HostTexture *ResolveTarget(u32 texture_va, plume::RenderFormat format, RenderSca
   bool carry_words = false, carried_wanted = false;
   uint32_t carried_probe = 0;
   std::unique_ptr<HostTexture> carry_from;  // sasrt-nx (2026-11-21, sasrt_resolve_remake_carry; port 257)
-  {  // blur-nx (2026-11-17, audit #5): the reason a destination is made (ResolveRemakeReport)
-    uint32_t why = 0;
-    if (!slot)
-      why = 1;
-    else if (!keep_other_format) {
-      if (!slot->render_target)
-        why = 2;
-      else if (std::memcmp(slot->desc, desc, sizeof(desc)) != 0)
-        why = 3;
-      else if (!slot->texture)
-        why = 4;
-      else if (slot->host_format != format)
-        why = 5;
-      else if (slot->scale != scale)
-        why = 6;
-      else if (slot->alloc_width != scale.Size(slot->width) || slot->alloc_height != scale.Size(slot->height))
-        why = 7;
+  const bool alt_format_eligible =
+      slot && !keep_other_format && !depth && slot->render_target && slot->texture && !slot->words &&
+      std::memcmp(slot->desc, desc, sizeof(desc)) == 0 && slot->host_format != format && slot->scale == scale &&
+      slot->alloc_width == scale.Size(slot->width) && slot->alloc_height == scale.Size(slot->height);
+  if (alt_format_eligible && TakeAltResolveLocked(texture_va, format, scale, desc, slot)) {
+    // Reused alternate-format resolve texture from g_rt_alt with zero GPU allocation or barrier drain.
+  } else {
+    {  // blur-nx (2026-11-17, audit #5): the reason a destination is made (ResolveRemakeReport)
+      uint32_t why = 0;
+      if (!slot)
+        why = 1;
+      else if (!keep_other_format) {
+        if (!slot->render_target)
+          why = 2;
+        else if (std::memcmp(slot->desc, desc, sizeof(desc)) != 0)
+          why = 3;
+        else if (!slot->texture)
+          why = 4;
+        else if (slot->host_format != format)
+          why = 5;
+        else if (slot->scale != scale)
+          why = 6;
+        else if (slot->alloc_width != scale.Size(slot->width) || slot->alloc_height != scale.Size(slot->height))
+          why = 7;
+      }
+      if (why)
+        g_rt_made[why].fetch_add(1, std::memory_order_relaxed);
     }
-    if (why)
-      g_rt_made[why].fetch_add(1, std::memory_order_relaxed);
-  }
-  if (slot && !keep_other_format && (!slot->render_target || std::memcmp(slot->desc, desc, sizeof(desc)) != 0 ||
-               !slot->texture || slot->host_format != format || slot->scale != scale ||
-               slot->alloc_width != scale.Size(slot->width) || slot->alloc_height != scale.Size(slot->height))) {
-    if (probe_kept && slot->host_format == format) {
-      carry_words = true;
-      carried_wanted = slot->words_wanted;
-      carried_probe = slot->words_probe;
-    }
-    // sasrt-nx (2026-11-21, sasrt_resolve_remake_carry; port 257): made again for its scale or size alone: its image is
-    // kept until the new one has its content.
-    static const int32_t carry_mode = REXCVAR_GET(sasrt_resolve_remake_carry);
-    if (carry_mode > 0 && (depth || carry_mode >= 2) && slot->render_target && slot->texture &&
-        slot->host_format == format && std::memcmp(slot->desc, desc, sizeof(desc)) == 0 && slot->resolves > 0 &&
-        slot->dimension == TextureDimension::Tex2D && !slot->stacked && slot->mip_levels == 1 &&
-        slot->extra_levels == 0)
-      carry_from = std::move(slot);
-    if (slot) {
-      Retire(*slot);
-      slot.reset();
+    if (slot && !keep_other_format && (!slot->render_target || std::memcmp(slot->desc, desc, sizeof(desc)) != 0 ||
+                 !slot->texture || slot->host_format != format || slot->scale != scale ||
+                 slot->alloc_width != scale.Size(slot->width) || slot->alloc_height != scale.Size(slot->height))) {
+      if (probe_kept && slot->host_format == format) {
+        carry_words = true;
+        carried_wanted = slot->words_wanted;
+        carried_probe = slot->words_probe;
+      }
+      // sasrt-nx (2026-11-21, sasrt_resolve_remake_carry; port 257): made again for its scale or size alone: its image is
+      // kept until the new one has its content.
+      static const int32_t carry_mode = REXCVAR_GET(sasrt_resolve_remake_carry);
+      if (carry_mode > 0 && (depth || carry_mode >= 2) && slot->render_target && slot->texture &&
+          slot->host_format == format && std::memcmp(slot->desc, desc, sizeof(desc)) == 0 && slot->resolves > 0 &&
+          slot->dimension == TextureDimension::Tex2D && !slot->stacked && slot->mip_levels == 1 &&
+          slot->extra_levels == 0)
+        carry_from = std::move(slot);
+      if (slot) {
+        if (alt_format_eligible && !carry_from) {
+          ParkAltResolveLocked(texture_va, slot);
+        } else {
+          Retire(*slot);
+          slot.reset();
+        }
+      }
     }
   }
   if (!slot) {
@@ -1784,6 +1889,7 @@ bool TakeParkedLocked(u32 va, std::unique_ptr<HostTexture> &slot, const u32 desc
 void DropParkedTexturesLocked() {
   while (!g_parked.empty())
     UnparkAtLocked(g_parked.size() - 1, true);
+  DrainAltResolveLocked();
 }
 void EvictIdleTexturesLocked() {
   const bool slots = Video::TextureSlotsInUseLocked() >= kEvictPressureSlots;
@@ -2035,6 +2141,7 @@ uint32_t RawViewSlotLocked(HostTexture &t) {
 }
 
 void ReleaseHostTextureLocked(u32 texture_va) {
+  DropAltResolveForVaLocked(texture_va);
   auto it = g_textures.find(texture_va);
   if (it == g_textures.end())
     return;
