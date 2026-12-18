@@ -973,10 +973,15 @@ if(REXGLUE_PLATFORM_SWITCH)
         foreach(_s nxv_open nxv_decode nxv_flush nxv_close nxv_is_hw nxv_version nxv_stats nxv_options)
             list(APPEND _nxv_keep "--keep-global-symbol=${_s}")
         endforeach()
+        if(DEFINED LIBNX_ROOT AND NOT "${LIBNX_ROOT}" STREQUAL "")
+            set(_nxv_libnx_inc "-I${LIBNX_ROOT}/include")
+        else()
+            set(_nxv_libnx_inc "")
+        endif()
         add_custom_command(OUTPUT "${_nxv_out}/nxvideo.o"
             COMMAND "${CMAKE_C_COMPILER}" -O2 -ffunction-sections -fdata-sections -march=armv8-a+crc+crypto
                     -mtune=cortex-a57 -mtp=soft -ftls-model=local-exec -fPIE -D__SWITCH__ -DNX -D_GNU_SOURCE
-                    "-I${_nxv_pl}/include" "-I${DEVKITPRO}/libnx/include" -c "${_nxv_src}/nxvideo.c" -o "${_nxv_out}/shim.o"
+                    "-I${_nxv_pl}/include" ${_nxv_libnx_inc} "-I${DEVKITPRO}/libnx/include" -c "${_nxv_src}/nxvideo.c" -o "${_nxv_out}/shim.o"
             COMMAND "${CMAKE_LINKER}" -r -o "${_nxv_out}/full.o" "${_nxv_out}/shim.o"
                     --start-group "${_nxv_pl}/lib/libavcodec.a" "${_nxv_pl}/lib/libavutil.a" --end-group
             COMMAND "${CMAKE_OBJCOPY}" ${_nxv_keep} "${_nxv_out}/full.o" "${_nxv_out}/nxvideo.o"

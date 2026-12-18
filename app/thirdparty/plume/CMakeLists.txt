@@ -122,8 +122,14 @@ if(PLUME_PLATFORM_SWITCH)
         NX
         VK_USE_PLATFORM_VI_NN
     )
+    if(DEFINED LIBNX_ROOT AND NOT "${LIBNX_ROOT}" STREQUAL "")
+        set(_PLUME_LIBNX_ROOT "${LIBNX_ROOT}")
+    else()
+        set(_PLUME_LIBNX_ROOT "${PLUME_SWITCH_DEVKITPRO}/libnx")
+    endif()
     target_include_directories(plume PUBLIC
         "${PLUME_SWITCH_NVK_ROOT}/include"
+        "${_PLUME_LIBNX_ROOT}/include"
         "${PLUME_SWITCH_DEVKITPRO}/libnx/include"
         "${PLUME_SWITCH_DEVKITPRO}/portlibs/switch/include"
     )
@@ -191,7 +197,7 @@ if(PLUME_PLATFORM_SWITCH)
             message(FATAL_ERROR "PLUME_DEKO3D needs PLUME_SWITCH_UAM_DIR (uam's source): ${PLUME_SWITCH_UAM_DIR}")
         endif()
         if(NOT TARGET uamlib)
-            set(NX_ROOT "${PLUME_SWITCH_DEVKITPRO}/libnx")
+            set(NX_ROOT "${_PLUME_LIBNX_ROOT}")
             add_subdirectory("${PLUME_SWITCH_UAM_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/uam")
         endif()
         target_sources(plume PRIVATE
@@ -235,7 +241,7 @@ if(PLUME_PLATFORM_SWITCH)
         else()
             set(plume_deko3d_lib "${PLUME_SWITCH_DEVKITPRO}/libnx/lib/libdeko3d.a")
         endif()
-        target_link_libraries(plume PUBLIC "${plume_uam_local}" "${plume_deko3d_lib}" nx)
+        target_link_libraries(plume PUBLIC "${plume_uam_local}" "${plume_deko3d_lib}" "${_PLUME_LIBNX_ROOT}/lib/libnx.a")
         message(STATUS "plume: deko3d back end with uam from ${PLUME_SWITCH_UAM_DIR}")
     endif()
 endif()

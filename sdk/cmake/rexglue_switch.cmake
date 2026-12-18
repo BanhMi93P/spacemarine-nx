@@ -29,12 +29,19 @@ endif()
 # instead; the NVIDIA CUBIN parser that uses libelf never runs on Switch.
 # Listed twice for archive rescanning, as the Mesa config does without
 # LINK_GROUP support.
+if(DEFINED LIBNX_ROOT AND NOT "${LIBNX_ROOT}" STREQUAL "")
+    set(_REX_LIBNX_ROOT "${LIBNX_ROOT}")
+else()
+    set(_REX_LIBNX_ROOT "${DEVKITPRO}/libnx")
+endif()
+
 if(NOT REXGLUE_SWITCH_NVK AND NOT TARGET rex::nvk)
     # The stubs go into rexglue_switch_startup below (an OBJECT library linked directly: its objects reach the
     # executable); here the other libraries NVK's line had.
     add_library(rexglue_switch_nvk INTERFACE)
     add_library(rex::nvk ALIAS rexglue_switch_nvk)
     target_link_directories(rexglue_switch_nvk INTERFACE
+        "${_REX_LIBNX_ROOT}/lib"
         "${DEVKITPRO}/portlibs/switch/lib"
         "${DEVKITPRO}/libnx/lib")
     # renut-ultimate (2026-11-20, port 194; TFU-nx's of 2026-11-12, via S4ep1-nx): libzstd only when the switch-zstd
@@ -43,13 +50,14 @@ if(NOT REXGLUE_SWITCH_NVK AND NOT TARGET rex::nvk)
     if(EXISTS "${DEVKITPRO}/portlibs/switch/lib/libzstd.a")
         target_link_libraries(rexglue_switch_nvk INTERFACE zstd)
     endif()
-    target_link_libraries(rexglue_switch_nvk INTERFACE z nx stdc++ m)
+    target_link_libraries(rexglue_switch_nvk INTERFACE z "${_REX_LIBNX_ROOT}/lib/libnx.a" stdc++ m)
     target_link_options(rexglue_switch_nvk INTERFACE -pthread)
 endif()
 if(NOT TARGET rex::nvk)
     add_library(rexglue_switch_nvk INTERFACE)
     add_library(rex::nvk ALIAS rexglue_switch_nvk)
     target_link_directories(rexglue_switch_nvk INTERFACE
+        "${_REX_LIBNX_ROOT}/lib"
         "${REXGLUE_SWITCH_NVK_SDK}/lib"
         "${DEVKITPRO}/portlibs/switch/lib"
         "${DEVKITPRO}/libnx/lib")
@@ -57,8 +65,8 @@ if(NOT TARGET rex::nvk)
     # ${DEVKITPRO}/portlibs/switch/lib (which may hold another, older libvulkan.a) ahead of
     # REXGLUE_SWITCH_NVK_SDK, and that one was linked instead of the configured SDK's.
     target_link_libraries(rexglue_switch_nvk INTERFACE
-        "${REXGLUE_SWITCH_NVK_SDK}/lib/libvulkan.a" expat zstd z nx
-        "${REXGLUE_SWITCH_NVK_SDK}/lib/libvulkan.a" expat zstd z nx
+        "${REXGLUE_SWITCH_NVK_SDK}/lib/libvulkan.a" expat zstd z "${_REX_LIBNX_ROOT}/lib/libnx.a"
+        "${REXGLUE_SWITCH_NVK_SDK}/lib/libvulkan.a" expat zstd z "${_REX_LIBNX_ROOT}/lib/libnx.a"
         stdc++ m)
     target_link_options(rexglue_switch_nvk INTERFACE -pthread)
 endif()
