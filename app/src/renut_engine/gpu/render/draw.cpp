@@ -187,6 +187,16 @@ REXCVAR_DEFINE_BOOL(renut_push_constants_skip_compare, true, "Banjo/Enhancements
                     "Renut's renderer (Port 571, exact): push dirty float-constant groups without compare when <10% match "
                     "(over 1,024 compares; 1-in-32 still compared to track rate)")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// ultimate-performance (Phase 3, Port 461): exact pixel/vertex shader specialization switches.
+REXCVAR_DEFINE_BOOL(ssasr_gpu_fetch_conversion_hi, true, "Banjo/Enhancements",
+                    "Renut's renderer (Port 461 #306, exact): specialize pixel-shader fetch constants 8-15 (1308-1347)")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_BOOL(ssasr_gpu_fetch_scale_spec, true, "Banjo/Enhancements",
+                    "Renut's renderer (Port 461 #307, exact): specialize exact fetch resolution scale codes 0/3/4/5/6 (1350-1355)")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_BOOL(ssasr_gpu_flt_max_neg, true, "Banjo/Enhancements",
+                    "Renut's renderer (exact): read -FLT_MAX from SharedConstants::pad_1512[1] / v[94u].w (constant 1403)")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(banjo_renut_texture_defaults_copy, true,
                     "Banjo/Enhancements",
                     "Renut's renderer: a draw's default texture and sampler "
@@ -6317,6 +6327,7 @@ inline u32 last_dim(const SharedConstants &sc, u32 r) {
   for (u32 r = 0; r < 32; ++r)
     SetSlotDefaults(g_draw_sc, r);
   g_draw_sc.flt_max = std::numeric_limits<float>::max();
+  g_draw_sc.pad_1512[1] = -std::numeric_limits<float>::max();
   g_draw_sc_track = {};
   g_draw_sc_track.ready = true;
   g_sc_dirty = kAllSharedLines;
@@ -6394,6 +6405,10 @@ void VerifyDrawShared(SharedConstants &sc, u32 texture_mask, u32 fetch_mask,
   if (sc.flt_max != std::numeric_limits<float>::max()) {
     ++wrong;
     sc.flt_max = std::numeric_limits<float>::max();
+  }
+  if (sc.pad_1512[1] != -std::numeric_limits<float>::max()) {
+    ++wrong;
+    sc.pad_1512[1] = -std::numeric_limits<float>::max();
   }
   if (wrong) {
     g_sc_dirty = kAllSharedLines; // put right: pushed whole
@@ -9649,8 +9664,7 @@ SasrtPlainFetchMask(const SharedConstants &sc, const ShaderCacheEntry *ps_entry,
 //       [9], [10] or [11] (941-943), by its order among the set bits (three at
 //       most)
 struct SasrtSpecWords {
-  u32 w[20]; // sasrt-nx (2026-11-09, the fifth round): [12]-[19] constants
-             // 950-973
+  u32 w[36]; // sasrt-nx: [12]-[19] (950-973); Port 461+: [20]-[35] (1308-1355, 1403)
 };
 static_assert(sizeof(SasrtSpecWords::w) == sizeof(PipelineKey::sasrt_words));
 // banjo-nx (2026-11-21, the user's "make the spec words cheaper"; A/B 172): the
@@ -9940,6 +9954,44 @@ SasrtSpecWordsOf(const SharedConstants &sc, const ShaderCacheEntry *vs_entry,
                          << (8 * (r & 3));
     }
   }
+  // Port 461 #306 (ssasr_gpu_fetch_conversion_hi): fetch constants 8-15 ([20]-[27], constants 1308-1347).
+  static const bool fetch_conv_hi_on = REXCVAR_GET(ssasr_gpu_fetch_conversion_hi);
+  if (ps_entry && fetch_conv_hi_on) {
+    if (On(sasrt::gpu_round::kFetchConvSpec)) {
+      for (u32 bits = ps_entry->textureFetchMask & 0xFF00u; bits; bits &= bits - 1) {
+        const u32 r = u32(std::countr_zero(bits));
+        const u32 k = r - 8;
+        const u32 sampler = sc.sampler_indices[r], word = sc.texture_indices[0][r];
+        const u32 field = 0x8000u | ((sampler >> 16) & 15u) |
+                          ((sampler >> 13) & 7u) << 4 | ((word >> 20) & 63u) << 7;
+        s.w[20 + k / 2] |= field << (16 * (k & 1));
+      }
+    }
+    if (On(sasrt::gpu_round::kFetchExpSpec)) {
+      for (u32 bits = ps_entry->textureFetchMask & 0xFF00u; bits; bits &= bits - 1) {
+        const u32 r = u32(std::countr_zero(bits));
+        const u32 k = r - 8;
+        s.w[24 + k / 4] |= (0x80u | ((sc.texture_indices[1][r] >> 20) & 63u)) << (8 * (k & 3));
+        s.w[26 + k / 4] |= (0x80u | ((sc.texture_indices[2][r] >> 20) & 63u)) << (8 * (k & 3));
+      }
+    }
+  }
+  // Port 461 #307 (ssasr_gpu_fetch_scale_spec): exact scale codes 0/3/4/5/6 for fetches 0-15 ([28]-[33]).
+  static const bool fetch_scale_spec_on = REXCVAR_GET(ssasr_gpu_fetch_scale_spec);
+  if (ps_entry && fetch_scale_spec_on) {
+    for (u32 bits = ps_entry->textureFetchMask & 0xFFFFu; bits; bits &= bits - 1) {
+      const u32 r = u32(std::countr_zero(bits));
+      for (u32 d = 0; d < 3; ++d) {
+        const u32 code = (sc.texture_indices[d][r] >> 26) & 7u;
+        if (code == 0u || (code >= 3u && code <= 6u))
+          s.w[28 + 2 * d + (r >> 3)] |= (8u | code) << (4 * (r & 7));
+      }
+    }
+  }
+  // Port 461+ (ssasr_gpu_flt_max_neg): both stages read -FLT_MAX from g_UboShared.v[94u].w (constant 1403).
+  static const bool flt_max_neg_on = REXCVAR_GET(ssasr_gpu_flt_max_neg);
+  if (flt_max_neg_on)
+    s.w[35] |= 2u;
   return s;
 }
 
@@ -12584,6 +12636,7 @@ static_assert(offsetof(SharedConstants, booleans) == 512 &&
               offsetof(SharedConstants, tessellation) == 1040 &&
               offsetof(SharedConstants, point_state) == 1312 &&
               offsetof(SharedConstants, flt_max) == 1340);
+static_assert(offsetof(SharedConstants, pad_1512) == 1512);
 
 void SkinSharedKey(const SharedConstants &sc, u8 *out) {
   // Where the fetch copies sit in the upload ring (the data's address, its
@@ -13349,7 +13402,7 @@ static_assert(
 // are more than 512. banjo-nx (2026-10-28, per-draw night): 4,096 (1,024 kept
 // evicting a city frame's ~3,200 pipelines: 7.5 % of the fast draws made their
 // key again in d4; 1.3 MB, kept at that for the heap's sake).
-constexpr u32 kFastPipelines = 16384;
+constexpr u32 kFastPipelines = 32768;
 FastPipeline g_fast_pipelines[kFastPipelines];
 inline u32 FastPipelineIndex(uint64_t rs_epoch, const ShaderCacheEntry *vs,
                              const ShaderCacheEntry *ps, uint64_t layout_hash,
@@ -16886,6 +16939,7 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call,
     sc.flt_max =
         std::numeric_limits<float>::max(); // banjo-nx: 0x7F7FFFFF, the clamps'
                                            // bound (shader_common.h)
+    sc.pad_1512[1] = -std::numeric_limits<float>::max(); // v[94u].w (constant 1403)
   } else if (g_draw_sc_track.skin) {
     SetShared(sc, sc.pad_1352[0], 0.0f); // the last draw's skin mode
     g_draw_sc_track.skin = false;
@@ -17735,7 +17789,7 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call,
     // draws in a row without a lookup between them). Now the reuse needs them
     // the same too (every sasrt_words item goes through here). Console check:
     // SASRT's run octo_fix38, the octopus right in all ten shots.
-    uint32_t sasrt_words[20] = {};
+    uint32_t sasrt_words[36] = {};
     uint32_t fetch_pad = 0, reserved = 0, point_sprite = 0;
   };
   static PipelineReuse preuse;

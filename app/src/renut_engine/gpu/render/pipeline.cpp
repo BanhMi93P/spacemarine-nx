@@ -414,7 +414,7 @@ std::unique_ptr<plume::RenderPipeline> Build(const PipelineKey &key, const Pipel
 
   // banjo-nx (banjo_gpu_bool_spec): the key's bools as the shaders' specialization constants (banjo_bool_spec.h). One
   // list for every stage: a stage takes the ids it declares (vertex and pixel shader bools have distinct ones).
-  plume::RenderSpecConstant spec[340];  // 256 bools, 900-914, 920-930 and sasrt-nx's 932-945, 950-973
+  plume::RenderSpecConstant spec[420];  // 256 bools, 900-914, 920-930, 932-945, 950-973, 1308-1355, 1403
   uint32_t spec_count = 0;
   for (uint32_t w = 0; w < 8; ++w) {
     for (uint32_t m = key.bool_mask[w]; m; m &= m - 1) {
@@ -523,7 +523,28 @@ std::unique_ptr<plume::RenderPipeline> Build(const PipelineKey &key, const Pipel
       if (ec & 0x80u)
         spec[spec_count++] = plume::RenderSpecConstant(966 + r, ec);
     }
+    // Port 461 (ssasr_gpu_fetch_conversion_hi): fetch constants 8-15 (constants 1300+r, 1316+r, 1332+r).
+    for (uint32_t r = 8; r < 16; ++r) {
+      const uint32_t k = r - 8;
+      const uint32_t field = (key.sasrt_words[20 + k / 2] >> (16 * (k & 1))) & 0xFFFFu;
+      if (field & 0x8000u)
+        spec[spec_count++] = plume::RenderSpecConstant(1300 + r, field);
+      const uint32_t e3 = (key.sasrt_words[24 + k / 4] >> (8 * (k & 3))) & 0xFFu;
+      const uint32_t ec = (key.sasrt_words[26 + k / 4] >> (8 * (k & 3))) & 0xFFu;
+      if (e3 & 0x80u)
+        spec[spec_count++] = plume::RenderSpecConstant(1316 + r, e3);
+      if (ec & 0x80u)
+        spec[spec_count++] = plume::RenderSpecConstant(1332 + r, ec);
+    }
+    // Port 461 (ssasr_gpu_fetch_scale_spec): scale codes of fetch constants 0-15 (constants 1350-1355).
+    for (uint32_t i = 0; i < 6; ++i) {
+      if (key.sasrt_words[28 + i])
+        spec[spec_count++] = plume::RenderSpecConstant(1350 + i, key.sasrt_words[28 + i]);
+    }
   }
+  // Port 461+ (ssasr_gpu_flt_max_neg): constant 1403 = 1 (both stages read -FLT_MAX from g_UboShared.v[94u].w).
+  if (key.sasrt_words[35] & 2u)
+    spec[spec_count++] = plume::RenderSpecConstant(1403, 1);
   // banjo-nx (banjo_deko3d_early_hoist, 2026-10-18): the main body's first texture region ahead of the early alpha test
   // (constant 907, 1 by default in the GLSL); off: after it, as Renut's shaders have it.
   if (!banjo::renut_gpu::EarlyHoistOn())
@@ -655,12 +676,13 @@ constexpr char kListMagic[4] = {'R', 'N', 'P', 'L'};
 // vivapinata-nx: 5, fetch_types and tess_kind (banjo_gpu_fetch_spec; a version 4 list is kept the same way).
 // sasrt-nx (2026-11-08): 6, sasrt_words (the third GPU round; a version 5 list is kept the same way).
 // sasrt-nx (2026-11-09): 7, sasrt_words[12]-[19] (the fifth round; a version 6 list is kept the same way).
-constexpr u32 kListVersion = 7;
+constexpr u32 kListVersion = 9;
 constexpr u32 kListV3KeySize = 184;  // the key up to output_trim
 constexpr u32 kListV4KeySize = 192;  // the key up to reserved
 constexpr u32 kListV5KeySize = 216;  // the key up to fetch_pad
 constexpr u32 kListV6KeySize = 264;  // twelve sasrt_words
-static_assert(sizeof(PipelineKey) == kListV5KeySize + 80, "the version 7 key: version 5's and twenty words");
+constexpr u32 kListV7KeySize = 296;  // twenty sasrt_words
+static_assert(sizeof(PipelineKey) == 472, "the version 9 key: 36 sasrt_words + 16 bound_fetch_words + 12 fetch_types_hi");
 
 struct ListHeader {
   char magic[4];
@@ -1010,6 +1032,7 @@ std::vector<std::unique_ptr<Job>> LoadList() {
                            : header.version == 4 && header.key_size == kListV4KeySize ? kListV4KeySize
                            : header.version == 5 && header.key_size == kListV5KeySize ? kListV5KeySize
                            : header.version == 6 && header.key_size == kListV6KeySize ? kListV6KeySize
+                           : header.version == 7 && header.key_size == kListV7KeySize ? kListV7KeySize
                                                                                      : 0;
   const bool v3 = old_key_size != 0;  // an older list to convert (version 3, 4, 5 or 6)
   if (!valid && !v3) {
