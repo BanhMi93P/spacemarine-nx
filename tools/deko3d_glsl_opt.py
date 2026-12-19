@@ -1503,35 +1503,35 @@ def pass_fetchconv(text):
 
     def signs(m):
         r = slot(m, 24)
-        if r >= 16:
+        if r >= 8:
             return m.group(0)
         used.add(r)
         return f'{m.group(1)}g_sasrtConvKnown{r} ? (g_sasrtConv{r} & 15u) : ({m.group(3)});'
 
     def signs_raw(m):
         r = slot(m, 24)
-        if r >= 16 or not _fc_raw_uses_ok(text, m.end(), m.group(2), True):
+        if r >= 8 or not _fc_raw_uses_ok(text, m.end(), m.group(2), True):
             return m.group(0)
         used.add(r)
         return f'{m.group(1)}g_sasrtConvKnown{r} ? (g_sasrtConv{r} & 15u) : ({m.group(3)});'
 
     def gamma(m):
         r = slot(m, 24)
-        if r >= 16:
+        if r >= 8:
             return m.group(0)
         used.add(r)
         return f'{m.group(1)}g_sasrtConvKnown{r} ? ((g_sasrtConv{r} >> 4u) & 7u) : ({m.group(3)});'
 
     def gamma_raw(m):
         r = slot(m, 24)
-        if r >= 16 or not _fc_raw_uses_ok(text, m.end(), m.group(2), False):
+        if r >= 8 or not _fc_raw_uses_ok(text, m.end(), m.group(2), False):
             return m.group(0)
         used.add(r)
         return f'{m.group(1)}g_sasrtConvKnown{r} ? ((g_sasrtConv{r} >> 4u) & 7u) : ({m.group(3)});'
 
     def exp(m):
         r = slot(m, 0)
-        if r >= 16:
+        if r >= 8:
             return m.group(0)
         used.add(r)
         return f'{m.group(1)}g_sasrtConvKnown{r} ? (int(g_sasrtConv{r} << 19u) >> 26) : ({m.group(3)});'
@@ -1542,9 +1542,9 @@ def pass_fetchconv(text):
         v = int(m.group(4))
         cube = v >= 16
         r = (v - (16 if cube else 8)) * 4 + 'xyzw'.index(m.group(5))
-        if r >= 16:
+        if r >= 8:
             return m.group(0)
-        cid = ((966 if cube else 958) if r < 8 else (1332 if cube else 1316)) + r
+        cid = (966 if cube else 958) + r
         used3.add(cid)
         return f'{m.group(1)}((g_sasrtExp{cid} >> 7u) != 0u) ? (int(g_sasrtExp{cid} << 26u) >> 26) : ({m.group(3)});'
 
@@ -3895,7 +3895,7 @@ def pass_scalespec(text):
 # ---------------------------------------------------------------------------------------------------------------------
 # pass: fltneg — read -FLT_MAX from g_UboShared.v[94u].w (SharedConstants::pad_1512[1]) when constant 1403 != 0
 
-FLTNEG_DECL = ('#ifndef SPIRV_CROSS_CONSTANT_ID_1403\n#define SPIRV_CROSS_CONSTANT_ID_1403 0u\n#endif\n'
+FLTNEG_DECL = ('#ifndef SPIRV_CROSS_CONSTANT_ID_1403\n#define SPIRV_CROSS_CONSTANT_ID_1403 1u\n#endif\n'
                'const bool g_ssasrFltNeg = SPIRV_CROSS_CONSTANT_ID_1403 != 0u;\n')
 
 
@@ -3952,9 +3952,8 @@ PASSES = [
     ('plainfetch', pass_plainfetch),  # sasrt-nx (2026-11-08): the GPU round, constant 926
     ('fetchconv', pass_fetchconv),  # sasrt-nx (2026-11-09): constants 950-973 + Port 461 slots 8-15 (1308-1347)
     ('onex', pass_onex),  # sasrt-nx (2026-11-08): the GPU round, constant 926 bit 31
-    ('scalespec', pass_scalespec),  # ssasr-nx (Port 461): scale codes 1350-1355
     ('onexsize', pass_onexsize),  # vivapinata-nx (2026-11-12): the shader round, after onex
-    ('fltneg', pass_fltneg),  # ssasr-nx: -FLT_MAX from v[94u].w (constant 1403), both stages
+    ('fltneg', pass_fltneg),  # ssasr-nx: -FLT_MAX from v[94u].w (constant 1403, default ON=1u), both stages
     ('noearly', pass_noearly),  # vivapinata-nx (2026-11-12): the shader round, constant 976 (A/B 151)
     ('earlykill', pass_earlykill),  # vivapinata-nx (2026-11-12): the shader round, constant 977 (A/B 152)
     ('facesign', pass_facesign),  # sasrt-nx (2026-11-08): the GPU round, constant 928

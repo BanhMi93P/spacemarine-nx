@@ -291,7 +291,7 @@ REXCVAR_DEFINE_INT32(banjo_renut_portrait_msaa_samples, 0, "Banjo/Enhancements",
 // Off by default: the shaders' code changes (a graphics-breaking key is off in the base; fnxf_xiii's own version once
 // overwrote a pixel shader's colour output, fixed here in all four moving passes), and another DKSH cache file
 // (deko3d_shaders.bin is the 1471 flags' only).
-REXCVAR_DEFINE_BOOL(banjo_deko3d_uam_pressure, false, "Banjo/Enhancements",
+REXCVAR_DEFINE_BOOL(banjo_deko3d_uam_pressure, true, "Banjo/Enhancements",
                     "deko3d: uam's register pressure passes (values computed at their first use, also across blocks; a "
                     "shader still above 56 registers compiled again with rematerialisation and the hoist). fnxf_xiii: "
                     "about 9 registers fewer on pixel shaders above 56, the 34 above 64 all at 64 or fewer. Another "
