@@ -157,3 +157,54 @@ All 3 new CVars default to `true` (`kInitOnly`) and can be set to `false` in `sp
 4. To isolate any Phase 3 specialization without rebuilding, set any of `ssasr_gpu_fetch_conversion_hi`, `ssasr_gpu_fetch_scale_spec`, or `ssasr_gpu_flt_max_neg` to `false` in `spacemarine-nx.toml`.
 5. Keep `W:\output\spacemarine-nx-ult-cpu\` and `W:\output\spacemarine-nx\` (`v1.0.0`) for rollback.
 6. Next queued phases: **Phase 3b** (optional: `ssasr_resolve_dirty_rect` + `ssasr_scanout_rows_handover` Port 462, `pass_preshader`, `pgr3_gpu_raw_vertex_inputs`, `banjo_deko3d_uam_pressure` A/B [`827 → 765` GPRs on 15 largest PS], DKSH v2 zstd dict, `g_fast_pipelines` `.data → .bss` cleanup) and **Phase 4** (fresh Switch PGO-gen → PGO-use + LTO retrain covering the +233 newly localized functions).
+
+---
+
+## Phase 3 v1 Real-Switch Regression Analysis (`W:\output\spacemarine-nx-ult-gpu\log\`)
+
+The initial `ult-gpu` build (`dd207486`) regressed FPS on real Switch (`19.0–22.4 fps` in heavy combat, 11 hitches up to `721 ms` / `530 ms`, RT climbing from `12.26 ms/f` → `15.37–23.84 ms/f`). Four root causes were confirmed from logs and `uam.exe` benchmarks:
+
+1. **Massive DKSH cache misses:** Slots `9, 10, 13, 14` are 81–100% non-plain (sRGB/signed normals), but `sm_enrich_predicted_v9.py` only emitted `0x8000` (plain), and the build omitted `sm_extra_variants.txt` (`7,304` lines) and `build_pc_renut\pipeline_list.bin`.
+2. **Synchronous `uam` compile stalls:** `plume_deko3d.cpp`'s `genericDrops()` did not drop `926`, `932..945`, `950..973`, `1300..1355`, or `1403`, so missing variants fell back to a generic variant that also missed cache and compiled synchronously on Switch.
+3. **RT/L2 cache regression:** `kFastPipelines=32768` × `560 B` (`18.35 MB`, 9× the Cortex-A57 2 MB L2) in `.data` thrashed L2; unconditional `s.w[35] |= 2u` (`1403`) mismatched existing v7 `pipeline_list.bin` entries.
+4. **Maxwell GPR pressure without `uam_pressure`:** `fetchconv_hi` without `UAM_BANJO_FLAGS=77247` cut code size `-34%` but *increased* GPRs (`706 → 714` on 15 largest PS, pushing `48r → 49r`).
+
+---
+
+## ULTIMATE-PERFORMANCE — Phase 3-fix (`ult-gpu-v2`)
+
+- **Staged Switch output (for A/B testing):** `W:\output\spacemarine-nx-ult-gpu-v2\`
+- **Offline commit:** `81305edd` — `fix(gpu): fix genericDrops, enable uam_pressure + default fltneg, restore v7 PipelineKey & .bss g_fast_pipelines`
+
+### 1. Fixes & Proven GPU Optimizations
+
+- **`plume_deko3d.cpp` (`genericDrops`):** now drops `926`, `932..945`, `950..973`, `1300..1355`, and `1403` so missing specializations never stall on synchronous `uam` compiles.
+- **`banjo_deko3d_uam_pressure = true`** (`UAM_BANJO_FLAGS=77247`, `kInitOnly`, loads `deko3d_shaders_f77247.bin`): benchmarked on the top 40 largest Space Marine PS (**`0` fails, `0` scratch**):
+  - `old (1471)`: `388,608 B` / **`1,908` GPRs**
+  - `old (77247)`: `390,656 B` / **`1,748` GPRs** (`-160`)
+  - **`+fltneg default-ON (77247)`**: `390,144 B` / **`1,736` GPRs (`-172` GPRs; 37 better, 2 same, 1 worse)**
+- **Compact `PipelineKey` v7 (`296 B`) + `.bss` `g_fast_pipelines[16384]`:** removed `1308..1355` runtime loops and the 3 Phase 3 CVars, reverted `kListVersion = 7` (matches the user's real-Switch `pipeline_list.bin` byte-for-byte), changed `FastPipeline::blend_used/provisional` defaults to `false` → `g_fast_pipelines` moved from `.data` (`18.35 MB`) to **`.bss` (`6.0 MB`)**, shrinking `.data` `21.16 → 2.81 MB` and `spacemarine-nx.nro` `131.78 → 113.38 MB` (**`-18.40 MB`**).
+- **`pass_fltneg` (`1403`) default ON (`1u`) in GLSL:** all `1,061` matching shaders (`695` PS + `366` VS) read `-FLT_MAX` from `g_UboShared.v[94u].w` (`SharedConstants::pad_1512[1]`) with **0 spec constants and 0 extra variants**. `deko3d_glsl.bin`: `1,142,912` B (`1,982` shaders, `hi_1308_1355=0`, `flt_1403=1061`, `flt_non_1u=0`, 20 `uam.exe` `77247` spot-compiles `0` fails).
+
+### 2. Precompiled `deko3d_shaders_f77247.bin` (`UAM_BANJO_FLAGS=77247`)
+
+- Predictor (`ult_variant_predict.py`): `3,849` records from all 3 lists (**real-Switch** `W:\output\spacemarine-nx-ult-gpu\log\pipeline_list.bin` [`1,464`], Ryu [`1,834 KB`], PC [`1,090 KB`]; `127/869` PS) → `38,901` predicted pipelines (`W:\temp\predicted_ult_gpu_v7.txt`).
+- Compiler (`deko3d_variant_cache.py --no-census-halves --jobs 6`): `62,318` pipelines (all 3 lists + `sm_extra_variants.txt` + predicted) → **`6,876` stage variants**, `0` missing GLSL, **`0` failed**.
+- Output: `W:\temp\deko3d_shaders_f77247.bin` (**`25,648,488` B** / `25,047 KB`).
+
+### 3. Build & Mandatory Binary Gates (ALL PASSED)
+
+- **NRO size:** `113,375,940` B (smaller than `v1.0.0` `114,633,412` B and `-18.40 MB` vs Phase 3 v1).
+- **Gate 1 (TLS `0x180`):** `threadTlsGet` (`0x5a7fa10`) uses `ldr x0, [x0, #384]`; `__aarch64_read_tp` (`0x5a96908`) uses `ldr x0, [x0, #504]`.
+- **Gate 2 (`deko3d`-only + `libnx_410` + no `gcov`):** `real_vk_syms=0`, `stub_vk_syms=1` (`vkDestroyInstance` stub), `dk_syms=3`, `gcov_syms=0`, `libnx_syms=2`, `old_p3_cvars=0`, `g_fast_pipelines` verified in **`.bss` (`b`, `0x600000` B)**.
+- **Gate 3 (NACP Author UTF-8):** `12/12` entries == `"Bánh Mì"`.
+- **Gate 4 (Clean staging folder):** `W:\output\spacemarine-nx-ult-gpu-v2\` contains only **3 files** (no `renut.elf`):
+  - `spacemarine-nx.nro` (`113,375,940` B)
+  - `deko3d_shaders_f77247.bin` (`25,648,488` B)
+  - `spacemarine-nx.toml` (`2,464` B — `v1.0.0` + `banjo_deko3d_uam_pressure = true` + `log_level = "info"`)
+
+### 4. Real-Switch A/B Test Instructions (`ult-gpu-v2`)
+
+1. Copy **ALL 3 files** from `W:\output\spacemarine-nx-ult-gpu-v2\` (`spacemarine-nx.nro`, `deko3d_shaders_f77247.bin`, `spacemarine-nx.toml`) into `/switch/spacemarine-nx/`. (`deko3d_shaders_f77247.bin` coexists alongside `deko3d_shaders.bin` without overwriting `v1.0.0`'s cache.)
+2. Test the same scene at stock handheld clocks (`540p` and `648p` + FSR 1 Lite). Because `log_level = "info"` is enabled, the 10 s log will print exact GPU ms/f, RT ms/f, and DKSH hit/miss stats.
+3. To revert instantly to `v1.0.0` / Phase 2 (`ult-cpu`), set `banjo_deko3d_uam_pressure = false` or restore `spacemarine-nx.nro` + `spacemarine-nx.toml`.
