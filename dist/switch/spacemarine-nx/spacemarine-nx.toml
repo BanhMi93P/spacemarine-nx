@@ -5,12 +5,12 @@
 banjo_renderer = "renut"
 renut_gpu_backend = "deko3d"
 
-# Handheld default 540p + FSR 1 Lite (live-switchable 540p / 648p / 720p in + & - menu)
+# Handheld default 540p + MAKO Scaler FP16 (live-switchable 540p / 648p / 720p in + & - menu)
 banjo_renut_dynamic_resolution = false
 banjo_renut_dynamic_resolution_handheld = false
 banjo_renut_dynamic_resolution_docked = false
 banjo_renut_render_height_handheld = 540
-banjo_renut_upscale_filter = 5
+banjo_renut_upscale_filter = 6
 
 # Required rendering fix for Space Marine bloom / resolve sync
 blur_renut_wipe_overwritten = true
@@ -25,6 +25,7 @@ sm_motion_blur = "Reduced"
 
 # Pixel-identical GPU & deko3d optimizations (uam110-sw8-bnx7, SMAA 3-sample, MAKO FP16, NEON untile)
 banjo_deko3d_color_handover = true
+banjo_deko3d_uam_pressure = true
 sasrt_gpu_clip_spec = false
 sasrt_gpu_tiled_cache = true
 sasrt_gpu_lazy_depth_resolve = true

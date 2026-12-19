@@ -50,15 +50,15 @@ Extract the release archive to the root of your Switch SD card (`sdmc:/`), then 
 ```text
 sdmc:/switch/spacemarine-nx/
   spacemarine-nx.nro         <- Main recompiled Nintendo Switch executable (PGO + LTO Release)
-  spacemarine-nx.toml        <- Release settings (540p + FSR 1 Lite defaults, warn-only logging)
-  deko3d_shaders.bin         <- Precompiled + predicted Maxwell DKSH shader cache (10,185 variants)
+  spacemarine-nx.toml        <- Release settings (540p + MAKO Scaler FP16 default, uam_pressure on, warn-only logging)
+  deko3d_shaders_f77247.bin  <- Precompiled + predicted Maxwell DKSH shader cache (6,876 variants, flags 77247)
   game/                      <- Your extracted Xbox 360 dump (default.xex, data/, ...)
   update/                    <- Required TU4 STFS package (tu00000003_00000000) or extracted default.xexp
   dlc/                       <- Optional: Exterminatus DLC STFS package (7C978B825C62D7D9CA0369D568AF3DA0654C897E54)
 ```
 
 > [!NOTE]
-> The release `spacemarine-nx.toml` sets `log_level = "warn"`, `renut_gpu_profile = 0.0`, `banjo_show_profiler = false`, and `switch_perf_count_calls = false` to minimize SD card overhead during gameplay. If you previously ran a test build, delete any old `pgo/` or `logs/` data inside `sdmc:/switch/spacemarine-nx/`.
+> The release `spacemarine-nx.toml` sets `log_level = "warn"`, `renut_gpu_profile = 0.0`, `banjo_show_profiler = false`, and `switch_perf_count_calls = false` to minimize SD card overhead during gameplay. If upgrading from `v1.0.0`, you may safely delete the old `deko3d_shaders.bin` file (`v1.0.1` uses `deko3d_shaders_f77247.bin` exclusively). If you previously ran a test build, delete any old `pgo/` or `logs/` data inside `sdmc:/switch/spacemarine-nx/`.
 
 ---
 
@@ -101,10 +101,10 @@ Use the tables below to verify that your release files and Xbox 360 inputs match
 
 | File | Size | SHA-256 | MD5 |
 | --- | --- | --- | --- |
-| `spacemarine-nx-v1.0.0.zip` | `64,085,888 B` (`61.12 MiB`) | `cde852f0a3b9ee197fed3235054d2fec5cf889fb5aec664874f1b2c4c88ef618` | `cbb50420b91e2b2b127b984d6a9550ba` |
-| `spacemarine-nx.nro` (`PGO+LTO Release`) | `114,633,412 B` (`109.32 MiB`) | `348c9c3c52b0d6dbd5f872bbbe7b293e783397b1620e4f997534e20bbe2a2e6f` | `6120594f24a96472884810807c520604` |
-| `spacemarine-nx.toml` (release defaults) | `2,431 B` | `063407c6603e12b50f6a99e47ec52594d5c1b27d24bfc65303ecc7fcee04277a` | `f5dda1874a193315c90f378825986a26` |
-| `deko3d_shaders.bin` (`10,185` Maxwell DKSH variants) | `32,949,892 B` (`31.42 MiB`) | `f48c9db3218bdd37b11bbe5718ea6e8ba923c93733db01ab09ab4aa0a0d9ccca` | `a0a60a436e4eea07feb6c87d52da14aa` |
+| `spacemarine-nx-v1.0.1.zip` | `62,015,742 B` (`59.14 MiB`) | `e020e5b2c929a0f3d44d20dcb6af15f9189dbefed53aff0e94c68e8614c478e5` | `50f4b1fdc9e52ad644c3e0bea2f5f72f` |
+| `spacemarine-nx.nro` (`v1.0.1 PGO+LTO Release`) | `112,741,060 B` (`107.52 MiB`) | `d6be75cd686a56c36db30cf6a7c29fb1b3a1168acf3a95d48396029057403fca` | `74ceaad24487137be7f8b3459e1437ce` |
+| `spacemarine-nx.toml` (release defaults) | `2,470 B` | `6203c0f2c7a14c1b2825bb2c69b55e179beccb110f46003d0550cef8ee89289c` | `b9c60bd4da9cb21137648c64b9a9d1d3` |
+| `deko3d_shaders_f77247.bin` (`6,876` Maxwell DKSH variants, flags `77247`) | `25,648,488 B` (`24.46 MiB`) | `355d243cc485c16a8dabdf813cd8be297d58f55d66040c4e95583c80fbf78129` | `feb2b359d2368a1034c1c0b29848fd71` |
 
 </div>
 
@@ -156,7 +156,7 @@ Hold **`+` + `−`** (400 ms) at any time to open the live overlay menu (setting
 
 ### Release Defaults & Display Scaling
 - **Internal Resolution (`banjo_renut_render_height_handheld`):** **`540p (960×540)` *(Release Default)***, `648p (1152×648)`, or `720p (1280×720)` — switches cleanly in real time on menu close.
-- **Upscaling Filter (`banjo_renut_upscale_filter`):** `Bilinear` (`0`), `Bicubic` (`1`), `FSR 1 Full` (`2`), `Nearest` (`3`), **`FSR 1 Lite` (`5`, *Release Default*)**, or `MAKO` (`6`, with `renut_mako_fast` &amp; `renut_mako_sharpness`).
+- **Upscaling Filter (`banjo_renut_upscale_filter`):** `Bilinear` (`0`), `Bicubic` (`1`), `FSR 1 Full` (`2`), `Nearest` (`3`), `FSR 1 Lite` (`5`), or **`MAKO` (`6`, *Release Default — FP16 via `renut_mako_fp16 = true`*)**.
 - **Anti-Aliasing (`banjo_renut_smaa`):** **`Off` *(Release Default*)** / `On` (3-sample quad-row SMAA when enabled).
 - **World / Character Shadow Resolution (`sm_world_shadow_res`, `sm_local_shadow_res`):** **`Medium` (`533` / `341`, *Release Default*)**, `Full` (`800` / `512`), or `Off` (live on close).
 - **Shadow Casters (`sm_shadow_casters`):** **`All` *(Default*)**, `World Only`, `Characters`, `No Small Props`, or `Off` (live).
@@ -183,7 +183,7 @@ All 12 toggles default to **`On` / `Full` / `Game`** for full visual fidelity an
 
 ## Performance, Clocks & Recommended Overclock
 
-- **Stock Clocks Performance (Playable):** With the default release settings (`540p` + `FSR 1 Lite`, `SMAA Off`, `Medium` shadows, `Reduced` motion blur, 4-core forwarder) and **stock Switch clocks (no overclock)**, the game is **playable**, though **frame rate dips will still occur in wide open areas and heavy enemy combat scenes**.
+- **Stock Clocks Performance (Playable):** With the default release settings (`540p` + `MAKO Scaler FP16`, `SMAA Off`, `Medium` shadows, `Reduced` motion blur, `banjo_deko3d_uam_pressure = true`, 4-core forwarder) and **stock Switch clocks (no overclock)**, the game is **playable**, though **frame rate dips will still occur in wide open areas and heavy enemy combat scenes**. On identical heavy-combat Switch hardware logs (`1020 / 460.8 / 1331.2 MHz`), **`v1.0.1`** improves mean FPS **`23.73 → 24.81–25.16 fps` (`+4.6%–+5.4%`; matched 50 s combat window `25.72 → 27.32 fps`, `+6.2%`)**, cuts render-thread time **`-5.7%`** (`15.43 → 14.55 ms/f`), cuts Task Worker CPU **`-8.3%`** (`132.7% → 124.4%`), and shrinks the NRO by **`-1.89 MB`** (`114.63 → 112.74 MB`) with `0 ms` shader blocking stalls.
 - **Recommended Mild Overclock (OC):** Applying a **mild overclock (OC)** to CPU, GPU, and RAM is **encouraged for a much steadier FPS** across large arenas and Horde/combat encounters:
 
 > [!IMPORTANT]
@@ -215,12 +215,12 @@ Higher CPU/GPU/RAM clocks on Switch typically require **Nintendo Switch OC Suite
 
 ## How It Works
 
-- **Static Recompilation + PGO + LTO (`renut_nx_ultimate_base`):** [ReXGlue](https://github.com/rexglue/rexglue-sdk) statically recompiles **Warhammer 40,000: Space Marine (Base `0.0.0.3` + TU4)** PowerPC code into ARM64 C++ paired with **`286`** register-localized hot functions (`SASRT_HOT_IN_PLACE=ON`), Profile-Guided Optimization (**`679` `.gcda` files** merged from real Nintendo Switch gameplay, verified **0 coverage mismatch warnings**), and **10-job ARM64 LTO**.
-- **Native `deko3d`-Only Renderer &amp; Horizon Fixes:** Uses **reNut** directly on `deko3d` (no NVK/Vulkan runtime) with `libnx 4.10+` (`tls_array` at `0x180` for Horizon OS 21.0.0+ safety), lock-free XMA kicks (`banjo_system_core = 2`, XMA decoding on Core `3`), and `store_cards` frame-pointer exclusion (`236,534` stack stores left plain).
+- **Static Recompilation + PGO + LTO (`renut_nx_ultimate_base`):** [ReXGlue](https://github.com/rexglue/rexglue-sdk) statically recompiles **Warhammer 40,000: Space Marine (Base `0.0.0.3` + TU4)** PowerPC code into ARM64 C++ paired with **`519`** register-localized hot functions (`SASRT_HOT_IN_PLACE=ON`, expanded `+233` via `tools/sm_expand_bulk.py`), Port 904 shared `REX_ADDR_D`, Port 906 **`codegen_batch8.py`** (`37,651` sites across `515` files, plus `REX_LOAD_UNALIGNED` for `i355`), fresh Profile-Guided Optimization (**`679` `.gcda` files** merged from real Nintendo Switch gameplay, **`0` coverage mismatch warnings**), and **10-job ARM64 LTO**.
+- **Native `deko3d`-Only Renderer &amp; Horizon Fixes:** Uses **reNut** directly on `deko3d` (no NVK/Vulkan runtime) with `libnx 4.10+` (`tls_array` at `0x180` for Horizon OS 21.0.0+ safety), lock-free XMA kicks (`banjo_system_core = 2`, XMA decoding on Core `3`), `store_cards` frame-pointer exclusion (`236,534` stack stores left plain), and Ports 571/572/706/713 render/stage-thread opts (`renut_reset_bound_in_place`, `renut_push_constants_skip_compare`, `renut_capture_give_batch_128`, `renut_render_hold_state_lock`, `renut_stage_peek_lead`).
 - **Space Marine Visual &amp; Bottleneck Fixes:**
   - Fixed 3D colour LUT R/B channel swap on deko3d, bloom/resolve wipe ordering (`blur_renut_wipe_overwritten = true`), selective `DrawNeedsFullPath` fast-draw dispatch (`99.8%–99.9%` `FastDrawLocked` hit rate), and `Motion Blur = Off` UNORM `0.5` zero-velocity clearing (`DrawAction::ClearHalf`).
-  - Eliminated per-frame `1200×720` `UI colour target` recreation at `540p`/`648p` (`MakeUiTarget`), per-frame SMAA framebuffer command-stage drains (`renut_smaa_target_framebuffers` + `--bound` utility textures), fast-pipeline cache conflicts (`kFastPipelines = 16384`), and alternate-format resolve destination thrashing (`g_rt_alt` cache in `textures.cpp`).
-- **Offline Maxwell Shader Passes &amp; Variant Prediction:** All **`1,982`** game/TU/DLC shaders (`869` PS + `1,113` VS) are optimized offline (`plainfetch` across `789` PS, `fetchconv` across `338` PS, `pwl_exact`, `nan7e3`, `jumpsel`, `negabs`, `selarm`, `dowhile2`, `switchif` with `uam110-sw8-bnx7` patches 9–19) and precompiled with **`deko3d_variant_predict.py`** (`28,605` predicted pipelines -> **`10,185` DKSH variants** in `deko3d_shaders.bin`).
+  - Eliminated per-frame `1200×720` `UI colour target` recreation at `540p`/`648p` (`MakeUiTarget`), per-frame SMAA framebuffer command-stage drains (`renut_smaa_target_framebuffers` + `--bound` utility textures), alternate-format resolve destination thrashing (`g_rt_alt` cache in `textures.cpp`), `genericDrops` synchronous `uam` stalls (`926`/`932..945`/`950..973`/`1300..1355`/`1403`), and moved `g_fast_pipelines[16384]` from `.data` to **`.bss`** (`-18.35 MB` NRO binary size).
+- **Offline Maxwell Shader Passes &amp; Variant Prediction:** All **`1,982`** game/TU/DLC shaders (`869` PS + `1,113` VS) are optimized offline (`plainfetch` across `789` PS, `fetchconv` across `338` PS, default-ON `pass_fltneg` `1403=1u` across `1,061` shaders, `pwl_exact`, `nan7e3`, `jumpsel`, `negabs`, `selarm`, `dowhile2`, `switchif` with `uam110-sw8-bnx7` patches 9–19 and **`banjo_deko3d_uam_pressure = true`**, flags `77247`: **`-172` GPRs** on top 40 PS, `0` scratch) and precompiled with **`deko3d_variant_predict.py`** (`38,901` predicted pipelines from real-Switch + Ryu + PC lists -> **`6,876` DKSH variants** in `deko3d_shaders_f77247.bin`, `0` compile errors).
 
 ---
 
@@ -232,7 +232,7 @@ Requires a Windows toolchain setup with LLVM Clang, [devkitPro](https://devkitpr
 
 | Folder | Contents |
 | --- | --- |
-| `app/` | Space Marine runtime hooks, `sm_game_menu` &amp; `sm_graphics_options` live menu, `sm_input_remap`, `sm_startup_overlay` TU/DLC STFS installer, reNut `deko3d` renderer, and hot codegen configs (`286` in-place functions) |
+| `app/` | Space Marine runtime hooks, `sm_game_menu` &amp; `sm_graphics_options` live menu, `sm_input_remap`, `sm_startup_overlay` TU/DLC STFS installer, reNut `deko3d` renderer, and hot codegen configs (`519` in-place functions) |
 | `sdk/` | ReXGlue SDK with Nintendo Switch (`Horizon OS` / `libnx 4.10+`) layer and PPC-to-C++ code generator |
 | `tools/` | `deko3d` GLSL optimizer (`deko3d_glsl_opt.py`), DKSH cache &amp; variant predictor (`deko3d_variant_cache.py`, `deko3d_variant_predict.py`), PGO tools (`pgo_merge.py`), and asset embedder (`gen_embedded_assets.py`) |
 | `pgo-inplace/` | Real-Switch PGO profile counts (`679` `.gcda` files — branch counts only, zero game code or data) |
