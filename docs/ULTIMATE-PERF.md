@@ -208,3 +208,40 @@ The initial `ult-gpu` build (`dd207486`) regressed FPS on real Switch (`19.0–2
 1. Copy **ALL 3 files** from `W:\output\spacemarine-nx-ult-gpu-v2\` (`spacemarine-nx.nro`, `deko3d_shaders_f77247.bin`, `spacemarine-nx.toml`) into `/switch/spacemarine-nx/`. (`deko3d_shaders_f77247.bin` coexists alongside `deko3d_shaders.bin` without overwriting `v1.0.0`'s cache.)
 2. Test the same scene at stock handheld clocks (`540p` and `648p` + FSR 1 Lite). Because `log_level = "info"` is enabled, the 10 s log will print exact GPU ms/f, RT ms/f, and DKSH hit/miss stats.
 3. To revert instantly to `v1.0.0` / Phase 2 (`ult-cpu`), set `banjo_deko3d_uam_pressure = false` or restore `spacemarine-nx.nro` + `spacemarine-nx.toml`.
+
+---
+
+## Phase 3-fix (`ult-gpu-v2`) Real-Switch Results (`W:\output\spacemarine-nx-ult-gpu-v2\logs\`)
+
+- **DKSH cache (`deko3d_shaders_f77247.bin`):** **`441/441` hits**, **`0` compiles**, **`0` failed**, **`0` blocking stalls (`0 ms`)**.
+- **GPU time (heavy combat, `1,560–2,291` draws/f):** **`30.46–37.30 ms/f`** (steady **`33.58 ms/f`** ≈ 30 FPS GPU ceiling at stock `460.8 MHz`).
+- **Render thread:** `15.50–20.17 ms/f`; **Core 3 Command Stage:** `0.0 ms` wait / `0` drains / `0` wakes.
+- **Bottleneck confirmed:** **100% guest CPU** (`waits = 0.0 / 0.0 / 0.0 / 0.0` on every slow `58–61 ms` frame; `CPU 336–340%/400%`, `c3_idle = 9.4–11.2%`; `Main XThread 52.4%`, `XThread1DF65B80 49.7%`, `SimulationThread 42.3%`, `Task workers 122.6%`) — caused by the +233 newly localized functions still using the pre-Phase-2 PGO `.gcda` profile.
+
+---
+
+## ULTIMATE-PERFORMANCE — Phase 4 (Fresh Switch PGO-gen → PGO-use + LTO)
+
+- **Staged Switch output (final A/B build):** `W:\output\spacemarine-nx-ult-final\`
+- **PGO-gen build:** `W:\temp\build_switch_ult_pgo_gen` (`BANJO_PGO=generate`, `BANJO_SWITCH_LTO=OFF`, `KATAMARI_RENUT_HOOKS=ON`, `SASRT_HOT_IN_PLACE=ON`; **`679`** instrumented objects via `__start_gcov_info..__stop_gcov_info = 0x1538`).
+- **Fresh Switch profile:** `W:\output\spacemarine-nx-ult-pgo-gen\log\banjo_pgo_1.stream` (`11.0 MB`, recorded on real Switch hardware).
+- **Merge (`tools/pgo_merge.py`):** old `pgo-inplace/` moved to `W:\temp\pgo-inplace-v1-bak`; merged **`679` `.gcda` files** (`summary runs = 1, sum_max = 830,231,444`; `679` patched).
+- **Final rebuild:** `ninja -t clean` + `ninja -j 10` in `W:\temp\build_switch_ult_cpu` (`BANJO_PGO=use`, `BANJO_SWITCH_LTO=ON`, `BANJO_SWITCH_LTO_JOBS=10`, `ULTIMATE_PERF_ADDR_D=ON`, `BANJO_GENERATED_NO_TRAPPING_MATH=ON`, `LIBNX_ROOT=W:/temp/libnx_410`, `KATAMARI_RENUT_HOOKS=ON`).
+- **Coverage mismatches:** **`0`** (the 13 `mismatch` lines in `build_ult_pgo_final.log` are unrelated Vulkan-Headers ODR enum notes).
+- **NRO size:** **`112,741,060` B** (`-635 KB` vs `ult-gpu-v2` `113,375,940` B, `-1.89 MB` vs `v1.0.0` `114,633,412` B, `-19.03 MB` vs Phase 3 v1 `131,775,172` B).
+
+### Mandatory Binary Gates (ALL PASSED)
+
+1. **Gate 1 (TLS `0x180`):** `threadTlsGet` (`0x59e53b0`) uses `ldr x0, [x0, #384]`; `__aarch64_read_tp` (`0x59fc2a8`) uses `ldr x0, [x0, #504]`.
+2. **Gate 2 (`deko3d`-only + `libnx_410` + NO `gcov_info` + `.bss`):** `real_vk_syms=0`, `stub_vk_syms=1` (`vkDestroyInstance` stub), `dk_syms=3`, **`gcov_syms=0`**, `libnx_syms=2`, `g_fast_pipelines` in **`.bss` (`b`, `0x600000`)**.
+3. **Gate 3 (NACP Author UTF-8):** `12/12` entries == `"Bánh Mì"`.
+4. **Gate 4 (Clean staging folder):** `W:\output\spacemarine-nx-ult-final\` contains only **3 files** (no `renut.elf`):
+   - `spacemarine-nx.nro` (`112,741,060` B)
+   - `deko3d_shaders_f77247.bin` (`25,648,488` B)
+   - `spacemarine-nx.toml` (`2,464` B — `banjo_deko3d_uam_pressure = true`, `log_level = "info"` for direct A/B comparison against `ult-gpu-v2`; switch `log_level = "warn"` for release)
+
+### Real-Switch A/B Test Instructions (`ult-final`)
+
+1. Copy **3 files** from `W:\output\spacemarine-nx-ult-final\` (`spacemarine-nx.nro`, `deko3d_shaders_f77247.bin`, `spacemarine-nx.toml`) to `/switch/spacemarine-nx/`. (If `deko3d_shaders_f77247.bin` and `spacemarine-nx.toml` are already there from `ult-gpu-v2`, only `spacemarine-nx.nro` needs replacing.)
+2. Test the exact same heavy combat scene at stock handheld clocks (`540p` + FSR 1 Lite) and compare `frame time`, `CPU total %`, `Main XThread %`, `Task worker %`, and `FPS` directly against `ult-gpu-v2` (`19.9–26.7 fps`, `37.4–50.2 ms/f`, `GPU 30.5–37.3 ms/f`).
+3. Once verified, change `log_level = "warn"` before preparing a release branch / PR.
