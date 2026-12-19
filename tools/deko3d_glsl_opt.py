@@ -1448,13 +1448,13 @@ def pass_plainfetch(text):
 # pass: fetchconv — a fetch's sign, gamma and exponent words as constants of the draw (sasrt-nx, 2026-11-09, the fifth GPU
 # round: sasrt_gpu_fetch_conversion_spec, constants 950-957; exp3 constants 958-973)
 
-_FC_SIGNS = re.compile(r'^(\s*uint (_\d+) = )(\(g_UboShared\.v\[(2[4-5])u\]\.([xyzw]) >> 16u\) & 15u);$', re.M)
-_FC_SIGNS_RAW = re.compile(r'^(\s*uint (_\d+) = )(g_UboShared\.v\[(2[4-5])u\]\.([xyzw]) >> 16u);$', re.M)
-_FC_GAMMA = re.compile(r'^(\s*uint (_\d+) = )(\(g_UboShared\.v\[(2[4-5])u\]\.([xyzw]) >> 13u\) & 7u);$', re.M)
-_FC_GAMMA_RAW = re.compile(r'^(\s*uint (_\d+) = )(g_UboShared\.v\[(2[4-5])u\]\.([xyzw]) >> 13u);$', re.M)
-_FC_EXP = re.compile(r'^(\s*int (_\d+) = )(int\(g_UboShared\.v\[([0-1])u\]\.([xyzw]) << 6u\) >> 26);$', re.M)
-# sasrt-nx (2026-11-09, sasrt_gpu_fetch_exp_3d_spec): the 3D (v[8 + r / 4]) and cube (v[16 + r / 4]) words' exponent
-_FC_EXP3 = re.compile(r'^(\s*int (_\d+) = )(int\(g_UboShared\.v\[(8|9|16|17)u\]\.([xyzw]) << 6u\) >> 26);$', re.M)
+_FC_SIGNS = re.compile(r'^(\s*uint (_\d+) = )(\(g_UboShared\.v\[(2[4-7])u\]\.([xyzw]) >> 16u\) & 15u);$', re.M)
+_FC_SIGNS_RAW = re.compile(r'^(\s*uint (_\d+) = )(g_UboShared\.v\[(2[4-7])u\]\.([xyzw]) >> 16u);$', re.M)
+_FC_GAMMA = re.compile(r'^(\s*uint (_\d+) = )(\(g_UboShared\.v\[(2[4-7])u\]\.([xyzw]) >> 13u\) & 7u);$', re.M)
+_FC_GAMMA_RAW = re.compile(r'^(\s*uint (_\d+) = )(g_UboShared\.v\[(2[4-7])u\]\.([xyzw]) >> 13u);$', re.M)
+_FC_EXP = re.compile(r'^(\s*int (_\d+) = )(int\(g_UboShared\.v\[([0-3])u\]\.([xyzw]) << 6u\) >> 26);$', re.M)
+# sasrt-nx (2026-11-09, sasrt_gpu_fetch_exp_3d_spec) + ssasr-nx (Port 461, fetch constants 8-15):
+_FC_EXP3 = re.compile(r'^(\s*int (_\d+) = )(int\(g_UboShared\.v\[(8|9|10|11|16|17|18|19)u\]\.([xyzw]) << 6u\) >> 26);$', re.M)
 
 # Port 861 (watchdogs-nx 6382280f, its `_fc_raw_uses_ok`): the allowed-use patterns below began with '^', and Pattern.match(text, pos)
 # does not treat pos as a line start: '^' holds only at the text's start or after a newline, so after a variable's name it
@@ -1474,9 +1474,15 @@ def _fc_raw_uses_ok(text, decl_end, var, is_signs):
     return True
 
 
+def _fc_id(r):
+    """Fetch constant r's conversion word: 950 + r (sasrt-nx, r < 8), 1300 + r (ssasr-nx, 8-15)."""
+    return 950 + r if r < 8 else 1300 + r
+
+
 def _fc_decl(r):
-    return (f'#ifndef SPIRV_CROSS_CONSTANT_ID_{950 + r}\n#define SPIRV_CROSS_CONSTANT_ID_{950 + r} 0u\n#endif\n'
-            f'const uint g_sasrtConv{r} = SPIRV_CROSS_CONSTANT_ID_{950 + r};\n'
+    c = _fc_id(r)
+    return (f'#ifndef SPIRV_CROSS_CONSTANT_ID_{c}\n#define SPIRV_CROSS_CONSTANT_ID_{c} 0u\n#endif\n'
+            f'const uint g_sasrtConv{r} = SPIRV_CROSS_CONSTANT_ID_{c};\n'
             f'const bool g_sasrtConvKnown{r} = (g_sasrtConv{r} >> 15u) != 0u;\n')
 
 
@@ -1497,35 +1503,35 @@ def pass_fetchconv(text):
 
     def signs(m):
         r = slot(m, 24)
-        if r >= 8:
+        if r >= 16:
             return m.group(0)
         used.add(r)
         return f'{m.group(1)}g_sasrtConvKnown{r} ? (g_sasrtConv{r} & 15u) : ({m.group(3)});'
 
     def signs_raw(m):
         r = slot(m, 24)
-        if r >= 8 or not _fc_raw_uses_ok(text, m.end(), m.group(2), True):
+        if r >= 16 or not _fc_raw_uses_ok(text, m.end(), m.group(2), True):
             return m.group(0)
         used.add(r)
         return f'{m.group(1)}g_sasrtConvKnown{r} ? (g_sasrtConv{r} & 15u) : ({m.group(3)});'
 
     def gamma(m):
         r = slot(m, 24)
-        if r >= 8:
+        if r >= 16:
             return m.group(0)
         used.add(r)
         return f'{m.group(1)}g_sasrtConvKnown{r} ? ((g_sasrtConv{r} >> 4u) & 7u) : ({m.group(3)});'
 
     def gamma_raw(m):
         r = slot(m, 24)
-        if r >= 8 or not _fc_raw_uses_ok(text, m.end(), m.group(2), False):
+        if r >= 16 or not _fc_raw_uses_ok(text, m.end(), m.group(2), False):
             return m.group(0)
         used.add(r)
         return f'{m.group(1)}g_sasrtConvKnown{r} ? ((g_sasrtConv{r} >> 4u) & 7u) : ({m.group(3)});'
 
     def exp(m):
         r = slot(m, 0)
-        if r >= 8:
+        if r >= 16:
             return m.group(0)
         used.add(r)
         return f'{m.group(1)}g_sasrtConvKnown{r} ? (int(g_sasrtConv{r} << 19u) >> 26) : ({m.group(3)});'
@@ -1536,9 +1542,9 @@ def pass_fetchconv(text):
         v = int(m.group(4))
         cube = v >= 16
         r = (v - (16 if cube else 8)) * 4 + 'xyzw'.index(m.group(5))
-        if r >= 8:
+        if r >= 16:
             return m.group(0)
-        cid = (966 if cube else 958) + r
+        cid = ((966 if cube else 958) if r < 8 else (1332 if cube else 1316)) + r
         used3.add(cid)
         return f'{m.group(1)}((g_sasrtExp{cid} >> 7u) != 0u) ? (int(g_sasrtExp{cid} << 26u) >> 26) : ({m.group(3)});'
 
@@ -3852,6 +3858,62 @@ def pass_negabs(text):
     return text[:a] + body + text[b:]
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# pass: scalespec — each fetch's resolution scale code as a constant of the draw (Port 461, constants 1350-1355)
+
+_SS_CODE = re.compile(r'g_sasrtOneX \? 0u : \(\(g_UboShared\.v\[(\d+)u\]\.([xyzw]) >> 26u\) & 7u\)')
+
+
+def pass_scalespec(text):
+    """After onex, read each fetch's scale code from constant 1350 + 2*d + r/8 when known (bit 3 set)."""
+    if 'g_ssasrScale' in text or 'g_sasrtOneX ? 0u : ((g_UboShared' not in text:
+        return text
+    used = set()
+
+    def code(m):
+        v = int(m.group(1))
+        if v > 23:
+            return m.group(0)
+        d, base = (0, 0) if v < 8 else (1, 8) if v < 16 else (2, 16)
+        r = (v - base) * 4 + 'xyzw'.index(m.group(2))
+        if r >= 16:
+            return m.group(0)
+        w = 2 * d + r // 8
+        used.add(w)
+        sh = 4 * (r % 8)
+        return (f'g_sasrtOneX ? 0u : ((((g_ssasrScale{w} >> {sh}u) & 8u) != 0u) ? ((g_ssasrScale{w} >> {sh}u) & 7u) : '
+                f'((g_UboShared.v[{v}u].{m.group(2)} >> 26u) & 7u))')
+
+    text = _SS_CODE.sub(code, text)
+    if not used:
+        return text
+    decl = ''.join(f'#ifndef SPIRV_CROSS_CONSTANT_ID_{1350 + w}\n#define SPIRV_CROSS_CONSTANT_ID_{1350 + w} 0u\n'
+                   f'#endif\nconst uint g_ssasrScale{w} = SPIRV_CROSS_CONSTANT_ID_{1350 + w};\n' for w in sorted(used))
+    return insert_globals(text, decl)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# pass: fltneg — read -FLT_MAX from g_UboShared.v[94u].w (SharedConstants::pad_1512[1]) when constant 1403 != 0
+
+FLTNEG_DECL = ('#ifndef SPIRV_CROSS_CONSTANT_ID_1403\n#define SPIRV_CROSS_CONSTANT_ID_1403 0u\n#endif\n'
+               'const bool g_ssasrFltNeg = SPIRV_CROSS_CONSTANT_ID_1403 != 0u;\n')
+
+
+def pass_fltneg(text):
+    """Replace negated FLT_MAX reads with g_UboShared.v[94u].w when constant 1403 != 0 (exact, both stages)."""
+    if 'g_ssasrFltNeg' in text:
+        return text
+    m = re.search(r'\bfloat (_\d+) = uintBitsToFloat\(g_UboShared\.v\[83u\]\.w\);', text)
+    if not m or not re.search(r'\bv\[97\];\s*\}\s*g_UboShared;', text):
+        return text
+    var = m.group(1)
+    repl = f'(g_ssasrFltNeg ? uintBitsToFloat(g_UboShared.v[94u].w) : -{var})'
+    new = re.sub(r'(?<=[(,=?:] )-' + var + r'\b(?!\.)|(?<=\()-' + var + r'\b(?!\.)', lambda _m: repl, text)
+    if new == text:
+        return text
+    return insert_globals(new, FLTNEG_DECL)
+
+
 PASSES = [
     ('scalecodes', pass_scalecodes),
     ('scale1', pass_scale1),
@@ -3888,9 +3950,11 @@ PASSES = [
     ('skinonce', pass_skinonce),
     ('samplerk', pass_samplerk),  # vivapinata-nx (2026-11-12): the shader round, before plainfetch and fetchconv
     ('plainfetch', pass_plainfetch),  # sasrt-nx (2026-11-08): the GPU round, constant 926
-    ('fetchconv', pass_fetchconv),  # sasrt-nx (2026-11-09): the fifth GPU round, constants 950-957
+    ('fetchconv', pass_fetchconv),  # sasrt-nx (2026-11-09): constants 950-973 + Port 461 slots 8-15 (1308-1347)
     ('onex', pass_onex),  # sasrt-nx (2026-11-08): the GPU round, constant 926 bit 31
+    ('scalespec', pass_scalespec),  # ssasr-nx (Port 461): scale codes 1350-1355
     ('onexsize', pass_onexsize),  # vivapinata-nx (2026-11-12): the shader round, after onex
+    ('fltneg', pass_fltneg),  # ssasr-nx: -FLT_MAX from v[94u].w (constant 1403), both stages
     ('noearly', pass_noearly),  # vivapinata-nx (2026-11-12): the shader round, constant 976 (A/B 151)
     ('earlykill', pass_earlykill),  # vivapinata-nx (2026-11-12): the shader round, constant 977 (A/B 152)
     ('facesign', pass_facesign),  # sasrt-nx (2026-11-08): the GPU round, constant 928
@@ -3924,6 +3988,7 @@ STAGE_OF['clamp7e3'] = 'frag'
 STAGE_OF['nan7e3'] = 'frag'
 STAGE_OF['jumpsel'] = 'frag'
 STAGE_OF['pwl_exact'] = 'frag'  # dishonored-nx (port 106)
+STAGE_OF['scalespec'] = 'frag'  # ssasr-nx (Port 461)
 
 
 def optimise(text, passes=DEFAULT, stage=None, name=None):
