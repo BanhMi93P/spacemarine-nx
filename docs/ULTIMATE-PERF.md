@@ -83,3 +83,77 @@ All 5 CVars default to `true` (`kInitOnly`) and can be set to `false` in `spacem
 4. To isolate any Step 2C optimization without rebuilding, set any of the 5 CVars above to `false` in `spacemarine-nx.toml`.
 5. To revert, restore `W:\output\spacemarine-nx\spacemarine-nx.nro`.
 6. Once validated on hardware, proceed to **Phase 3 (GPU + Maxwell Shaders: `fetchconv_hi` slots 8–15 for 732/869 PS, dirty-rect resolve, `pass_fltneg`/`pass_preshader`, `rawvin`, DKSH v2 zstd dict)** and **Phase 4–5 (fresh Switch PGO-gen → PGO-use + LTO retrain)**.
+
+---
+
+## Phase 2 Real-Switch Results (`W:\output\spacemarine-nx-ult-cpu\l\`)
+
+Tested on real Nintendo Switch hardware at **stock handheld clocks** (`CPU 1020 / GPU 460.8 / EMC 1331.2 MHz`), **17 min / 37.45M draws / 0 crashes**:
+
+- **Render-thread busy:** `22.99 ms/f` → median **`12.26 ms/f`** (**-47%**; `11.84 ms` at 648p, `12.65 ms` at 540p).
+- **Core 3 Command Stage:** `0.0 ms` wait / `0` drains / `0` wakes (2.0–2.4M cmds/10s).
+- **Shader stalls:** `0` blocking compiles (`0 ms`), `824` DKSH hits, `45` new background compiles, `0` failed.
+- **`renut_push_constants_skip_compare`:** only `0.1–0.3%` dirty groups matched → skips 31/32 compares cleanly.
+- **`g_rt_alt`:** `another host format` remakes dropped to `0–4 / 10s` steady-state.
+- **Measured FPS (handheld stock clock):**
+  - **540p + FSR 1 Lite** (51 × 10s windows): median **`29.50 fps`** (`18.75–41.79`), RT `12.65 ms`, GPU **`30.49 ms`**.
+  - **648p + FSR 1 Lite** (25 × 10s windows): median **`25.14 fps`** (`19.59–29.15`), RT `11.84 ms`, GPU **`39.16 ms`**.
+- **Remaining bottlenecks:** `64/85` (75%) gameplay windows are **GPU-bound** (`GPU 30.5–48.9 ms/f`); `22/85` heavy combat windows hit `CPU 339–343%/400%` (the +233 newly localized functions still use old PGO `.gcda` → queued for Phase 4 retrain); pipeline cache saw `4,434–5,953 conflicts / 10s` (addressed in Phase 3 via `kFastPipelines = 32768`).
+
+---
+
+## ULTIMATE-PERFORMANCE — Phase 3 (GPU & Maxwell Shaders)
+
+- **Staged Switch output (for A/B testing):** `W:\output\spacemarine-nx-ult-gpu\`
+- **Commits on `ultimate-performance`:**
+  5. `1255c4b4` — `docs: add Phase 2 ULTIMATE-PERF report and Switch A/B instructions`
+  6. `628f7f22` — `perf(gpu): PipelineKey v9, fetchconv_hi (slots 8-15), scalespec, fltneg (1403), kFastPipelines=32768`
+  7. `dd207486` — `perf(gpu): add fetchconv_hi (slots 8-15), scalespec, and fltneg to deko3d_glsl_opt`
+  8. *(this commit)* — `tools/sm_enrich_predicted_v9.py` + Phase 2 results & Phase 3 report in `docs/ULTIMATE-PERF.md`
+
+### 1. Runtime & Pipeline Specializations (Independently Toggleable)
+
+All 3 new CVars default to `true` (`kInitOnly`) and can be set to `false` in `spacemarine-nx.toml` for A/B isolation:
+
+| CVar | Spec Constants | File | Purpose |
+| :--- | :--- | :--- | :--- |
+| `ssasr_gpu_fetch_conversion_hi` | `1308–1315`, `1324–1331`, `1340–1347` | `gpu/render/draw.cpp`, `pipeline.cpp` | Specializes fetch conversion metadata for texture slots 8–15 (`sasrt_words[20..27]`) |
+| `ssasr_gpu_fetch_scale_spec` | `1350–1355` | `gpu/render/draw.cpp`, `pipeline.cpp` | Specializes fetch scale codes `0,3,4,5,6` (`sasrt_words[28..33]`) |
+| `ssasr_gpu_flt_max_neg` | `1403` (VS + PS) | `gpu/render/draw.cpp`, `pipeline.cpp` | Reads `-FLT_MAX` from `SharedConstants.pad_1512[1]` (`g_UboShared.v[94u].w`) instead of shader literal (`sasrt_words[35] \|= 2u`) |
+
+- **`PipelineKey` v9:** `472` B (`sasrt_words[36]`, `bound_fetch_words[16]`, `fetch_types_hi[12]`); `kListVersion = 9`, `kListV7KeySize = 296` (upgrades existing Switch v7 `pipeline_list.bin` to v9 in place).
+- **`kFastPipelines`:** `16384 → 32768` to eliminate the `4,434–5,953 conflicts / 10s` pipeline cache thrashing observed in Phase 2 logs.
+
+### 2. Maxwell Shader Optimization & Precompiled DKSH Cache
+
+- **`tools/deko3d_glsl_opt.py`** (preserving all existing passes: `negabs`, `pwl_exact`, `invariant`, `jumpsel`, `clamp7e3`, `nan7e3`) across `1,982` shaders (`869` PS + `1,113` VS):
+  - **`fetchconv_hi` (`1308–1347`):** **`732/869` PS (`84.2%`)**
+  - **`scalespec` (`1350–1355`):** **`11/869` PS**
+  - **`fltneg` (`1403`):** **`695/869` PS + `366/1,113` VS = `1,061` total**
+  - 30 `uam.exe` spot-compiles (default + specialized): **`0` failed**.
+  - Repackaged `app/out/renut_switch/deko3d_glsl.bin`: **`1,172,456` B** (`1,982` shaders).
+- **`tools/sm_enrich_predicted_v9.py` + `tools/deko3d_variant_cache.py`** (`--no-census-halves --jobs 6`):
+  - Input: `W:\temp\predicted_ult_gpu_v9.txt` (`68,565` lines; added `1403=1`: `31,626`, `hi_plain` `1308..1315=32768`: `6,364`).
+  - Compiled: `75,074` pipelines → **`10,006` stage variants**, `0` stages without GLSL, **`0` failed**.
+  - Output: `W:\temp\deko3d_shaders_ult_gpu.bin` (**`37,970,976` B** / `37,081 KB`, vs `v1.0.0` `32,949,892` B; `kCacheTag == "uam110-sw8-bnx7"`).
+
+### 3. Build & Mandatory Binary Gates (ALL PASSED)
+
+- **NRO size:** `131,775,172` B (vs Phase 2 `119,675,588` B, `+12,099,584` B / `+11.5 MB`).
+  - *Cleanup note for next rebuild (Phase 3b / Phase 4):* `g_fast_pipelines[32768]` (`18,350,080` B) currently sits in `.data` because `FastPipeline` initializes `bool blend_used = true; bool provisional = true;`. Changing both defaults to `false` (both are always written on populate) moves it into `.bss` and saves **`18.35 MB`** of NRO disk size with identical runtime memory footprint.
+- **Gate 1 (TLS `0x180`):** `threadTlsGet` (`0x5a83010`) uses `ldr x0, [x0, #384]`; `__aarch64_read_tp` (`0x5a99f08`) uses `ldr x0, [x0, #504]`.
+- **Gate 2 (`deko3d`-only + `libnx_410` + no `gcov_info`):** `real_vk_syms=0` (`vkCreateInstance`/`vkCreateDevice`/`vkQueueSubmit`/`vkCmdDraw`/`VulkanInterface`), `stub_vk_syms=1` (intentional no-op `vkDestroyInstance` stub in `sdk/src/ui/switch_vulkan_stubs.c`), `dk_syms=3`, `gcov_syms=0`, `libnx_syms=2`, `phase2_cvar_syms=84`, `phase3_cvar_syms=42`.
+- **Gate 3 (NACP Author UTF-8):** `12/12` entries == `"Bánh Mì"`.
+- **Gate 4 (Clean staging folder):** `W:\output\spacemarine-nx-ult-gpu\` contains only **3 files** (no `renut.elf`):
+  - `spacemarine-nx.nro` (`131,775,172` B)
+  - `deko3d_shaders.bin` (`37,970,976` B)
+  - `spacemarine-nx.toml` (`2,431` B, copied unchanged from `v1.0.0`)
+
+### 4. Real-Switch A/B Test Instructions (Phase 3)
+
+1. Back up `/switch/spacemarine-nx/spacemarine-nx.nro` and `/switch/spacemarine-nx/deko3d_shaders.bin` on your SD card.
+2. Copy **BOTH** `spacemarine-nx.nro` **AND** `deko3d_shaders.bin` from `W:\output\spacemarine-nx-ult-gpu\` to `/switch/spacemarine-nx/` (matching the v9 specialization constants prevents first-frame shader compiles). Your existing `pipeline_list.bin` upgrades from v7 → v9 automatically in place.
+3. Test the same scene at stock handheld clocks (`540p` and `648p` + FSR 1 Lite) and compare GPU time, FPS, and pipeline-cache conflicts against Phase 2 (`ult-cpu`).
+4. To isolate any Phase 3 specialization without rebuilding, set any of `ssasr_gpu_fetch_conversion_hi`, `ssasr_gpu_fetch_scale_spec`, or `ssasr_gpu_flt_max_neg` to `false` in `spacemarine-nx.toml`.
+5. Keep `W:\output\spacemarine-nx-ult-cpu\` and `W:\output\spacemarine-nx\` (`v1.0.0`) for rollback.
+6. Next queued phases: **Phase 3b** (optional: `ssasr_resolve_dirty_rect` + `ssasr_scanout_rows_handover` Port 462, `pass_preshader`, `pgr3_gpu_raw_vertex_inputs`, `banjo_deko3d_uam_pressure` A/B [`827 → 765` GPRs on 15 largest PS], DKSH v2 zstd dict, `g_fast_pipelines` `.data → .bss` cleanup) and **Phase 4** (fresh Switch PGO-gen → PGO-use + LTO retrain covering the +233 newly localized functions).
