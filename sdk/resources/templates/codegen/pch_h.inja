@@ -380,3 +380,12 @@ inline std::atomic<i32>& ppc_global_lock_count_() {
     assert(old_count_ >= 1 && "LeaveGlobalLock called without matching EnterGlobalLock"); \
     rex::thread::global_critical_region::mutex().unlock();                                \
   } while (0)
+
+// batch 8 idea 355: unaligned 16-byte guest vector load (one unaligned load + byte-reverse)
+#ifndef REX_LOAD_UNALIGNED
+#if defined(REX_BSWAP128_TWO)
+#define REX_LOAD_UNALIGNED(a) REX_BSWAP128_TWO(simde_mm_loadu_si128((const simde__m128i*)REX_RAW_ADDR(a)))
+#else
+#define REX_LOAD_UNALIGNED(a) REX_BSWAP128(simde_mm_loadu_si128((const simde__m128i*)REX_RAW_ADDR(a)))
+#endif
+#endif

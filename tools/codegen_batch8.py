@@ -1012,7 +1012,17 @@ def i355_lvsl_pair_unaligned_load(t):
             out[j] = '%ssimde_mm_store_si128((simde__m128i*)%s.u8, REX_LOAD_UNALIGNED(%s));  // was a vperm of lvx(%s), lvx(%s + %d) by lvsl(%s) (idea 355)' % (ind, vd, R, R, R, kval, R)
             k += 1
         return out, k
-    return each_hot_lines(t, '*.h', fn)
+    n = each_hot_lines(t, '*.h', fn)
+    if n and t.has_pch():
+        pch_add(t, '// batch 8 idea 355: REX_LOAD_UNALIGNED',
+                '#ifndef REX_LOAD_UNALIGNED\n'
+                '#if defined(REX_BSWAP128_TWO)\n'
+                '#define REX_LOAD_UNALIGNED(a) REX_BSWAP128_TWO(simde_mm_loadu_si128((const simde__m128i*)REX_RAW_ADDR(a)))\n'
+                '#else\n'
+                '#define REX_LOAD_UNALIGNED(a) REX_BSWAP128(simde_mm_loadu_si128((const simde__m128i*)REX_RAW_ADDR(a)))\n'
+                '#endif\n'
+                '#endif')
+    return n
 
 
 # --- i356: the 16-byte reversal of a vector load as two permutes (no mask register) -----------------------------------------
