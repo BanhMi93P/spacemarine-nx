@@ -79,6 +79,13 @@ REXCVAR_DEFINE_INT32(banjo_deko3d_command_stage_stream_ahead, 0, "Banjo",
                      "command is prefetched as the command is played (0: none). In-run A/B 188 (its off half: none)")
     .range(0, 4096)
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// ultimate-performance (Phase 2, Port 713, exact): prefetch stream lines 384 and 768 bytes past the peek cursor q.
+REXCVAR_DEFINE_BOOL(renut_stage_peek_lead, true, "Banjo/Enhancements",
+                    "deko3d command stage (Port 713, exact): prefetch stream line 384 bytes past the peek cursor")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_BOOL(renut_stage_peek_lead_far, true, "Banjo/Enhancements",
+                    "deko3d command stage (Port 713, exact): prefetch stream line 768 bytes past the peek cursor")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 // banjo-nx (2026-11-22, the user).
 // banjo-nx (2026-11-22, console run c44): A/B 189 gave the render thread -1.5 % a draw (9 of 9 pairs lower) but all
 // threads' CPU +2.5 % (9 of 9 higher) and fps -3.3 %: on cores 1-2 the stage and the warm helper took the game's
@@ -403,6 +410,8 @@ void Play(plume::RenderCommandList *cmd, const uint8_t *p, const uint8_t *end) {
   // never faults (past the chunk's end too). 0: none; A/B 188's off half: none.
   static const uint32_t stream_ahead = uint32_t(REXCVAR_GET(banjo_deko3d_command_stage_stream_ahead));
   const uint32_t pf = g_deko3d_stage && g_ab_off.load(std::memory_order_relaxed) != 188 ? stream_ahead : 0u;
+  static const bool peek_lead = REXCVAR_GET(renut_stage_peek_lead);
+  static const bool peek_lead_far = REXCVAR_GET(renut_stage_peek_lead_far);
   const uint8_t *q = p;  // the peek cursor: the next command not peeked yet
   uint32_t ahead = 0;
   while (p < end) {
@@ -415,6 +424,12 @@ void Play(plume::RenderCommandList *cmd, const uint8_t *p, const uint8_t *end) {
       --ahead;
     else
       q = p + reinterpret_cast<const Header *>(p)->size;  // (peek off: the cursor kept past this command)
+    if (g_deko3d_stage) {
+      if (peek_lead)
+        __builtin_prefetch(q + 384, 0, 1);
+      if (peek_lead_far)
+        __builtin_prefetch(q + 768, 0, 1);
+    }
     if (pf)
       __builtin_prefetch(p + pf);
     const Header &h = *reinterpret_cast<const Header *>(p);

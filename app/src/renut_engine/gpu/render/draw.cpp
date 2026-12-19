@@ -178,6 +178,15 @@ REXCVAR_DEFINE_BOOL(banjo_renut_stream_mask, true, "Banjo/Enhancements",
                     "the layout's mask of used streams instead "
                     "of a check of all 16")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// ultimate-performance (Phase 2, Port 706, exact): value-initialize g_bound in place instead of a ~25 KB stack temp.
+REXCVAR_DEFINE_BOOL(renut_reset_bound_in_place, true, "Banjo/Enhancements",
+                    "Renut's renderer (Port 706, exact): reset g_bound in place without constructing a 25 KB stack temporary")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// ultimate-performance (Phase 2, Port 571, exact): skip comparing dirty float-constant groups when <10% match.
+REXCVAR_DEFINE_BOOL(renut_push_constants_skip_compare, true, "Banjo/Enhancements",
+                    "Renut's renderer (Port 571, exact): push dirty float-constant groups without compare when <10% match "
+                    "(over 1,024 compares; 1-in-32 still compared to track rate)")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(banjo_renut_texture_defaults_copy, true,
                     "Banjo/Enhancements",
                     "Renut's renderer: a draw's default texture and sampler "
@@ -2666,7 +2675,13 @@ void TrackConvertedStream(const PendingStreamFill &f) {
 // Bound is about 25 KB, and inlined into the draw functions its temporary made
 // FastDrawLocked's stack frame 31 KB (3.4 KB before; b12's objdump).
 [[gnu::cold, gnu::noinline]] void ResetBound(uint64_t generation) {
-  g_bound = Bound{};
+  static const bool in_place = REXCVAR_GET(renut_reset_bound_in_place);
+  if (in_place) {
+    g_bound.~Bound();
+    new (&g_bound) Bound();
+  } else {
+    g_bound = Bound{};
+  }
   g_bound.generation = generation;
 }
 [[gnu::always_inline]] inline void
@@ -4489,6 +4504,8 @@ uint64_t g_diag_push_float[4] =
 // the same (the game set them again unchanged: copied by the recording, pointed
 // at by the replay and compared here for nothing).
 uint64_t g_const_compared = 0, g_const_same = 0;
+uint64_t g_const_skip_compared = 0, g_const_skip_same = 0;
+uint32_t g_const_skip_tick = 0;
 bool g_diag_draw_no_ps = false;
 inline bool DiagPushOn() {
   static const bool on = REXCVAR_GET(banjo_renut_diag_push_lines);
@@ -4588,6 +4605,15 @@ PushFloatConstants(plume::RenderCommandList *cmd,
     }
     if (!((dirty >> bit) & 1))
       continue; // valid, and the replay has not written it since
+    // ultimate-performance (Port 571, exact): push without compare when <10% of dirty groups matched over 1,024 compares
+    // (still compare 1 in 32 to follow the match rate).
+    static const bool skip_compare = REXCVAR_GET(renut_push_constants_skip_compare);
+    if (skip_compare && g_const_skip_compared >= 1024 &&
+        g_const_skip_same * 10 < g_const_skip_compared &&
+        ((++g_const_skip_tick & 31u) != 0)) {
+      push |= uint64_t(1) << bit;
+      continue;
+    }
     const u8 *cached = last.bytes + group * kConstantGroupBytes;
     const u8 *guest = constants.Register(group * 4);
     uint64_t diff = 0;
@@ -4601,6 +4627,8 @@ PushFloatConstants(plume::RenderCommandList *cmd,
     }
     ++g_const_compared;
     g_const_same += diff == 0;
+    ++g_const_skip_compared;
+    g_const_skip_same += diff == 0;
     if (diff)
       push |= uint64_t(1) << bit;
   }

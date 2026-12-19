@@ -53,6 +53,10 @@ REXCVAR_DEFINE_BOOL(banjo_renut_capture_batches, true, "Banjo/Enhancements",
                     "the pool, and the render thread gives them back, 32 at a time instead of one lock of the pool's "
                     "per draw on each thread. Off: one at a time")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// ultimate-performance (Phase 2, Port 706, exact): return captures 128 at a time instead of 32.
+REXCVAR_DEFINE_BOOL(renut_capture_give_batch_128, true, "Banjo/Enhancements",
+                    "Renut's renderer (Port 706, exact): render thread returns draw captures 128 at a time instead of 32")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 // bangaio-nx (2026-10-29): see CapturePool::Keeps.
 REXCVAR_DEFINE_BOOL(banjo_renut_small_captures, true, "Banjo/Enhancements",
                     "Renut's renderer (banjo_renut_capture_pool): a delta is written into the chain's own scratch and "
@@ -255,9 +259,10 @@ public:
       capture->narrowed = false;  // blur-nx (2026-11-13, #13)
       capture->held = HeldBytes(*capture);  // its lines are this thread's now: not read again under the lock
       if (CaptureBatchesOn() && render_thread) {
+        static const size_t give_batch = REXCVAR_GET(renut_capture_give_batch_128) ? 128 : kBatch;
         std::vector<DrawCapture *> &given = render_given_;
         given.push_back(capture);
-        if (given.size() < kBatch)
+        if (given.size() < give_batch)
           return;
         const bool small = SmallCapturesOn();  // its guard and the A/B word read once, not under the lock a capture
         {

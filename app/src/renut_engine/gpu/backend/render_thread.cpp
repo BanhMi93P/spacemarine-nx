@@ -75,6 +75,11 @@ REXCVAR_DEFINE_BOOL(banjo_renut_batch_clock, true, "Banjo/Enhancements",
                     "Renut's render thread reads the clock once per batch of work instead of once per item (about "
                     "1,800 items a frame in City Escape); its busy time per frame is the same sum")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// ultimate-performance (Phase 2, Port 572, exact): hold State().mutex across up to 8 consecutive ready locked items.
+REXCVAR_DEFINE_BOOL(renut_render_hold_state_lock, true, "Banjo/Enhancements",
+                    "Renut's render thread (Port 572, exact): hold State().mutex across up to 8 consecutive ready locked "
+                    "items; always released before unlocked items or waits")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 // dishonored-nx (sa2-nx's of 2026-10-28; port 105): the render queue as a lock-free ring.
 REXCVAR_DEFINE_BOOL(dishonored_renut_lockfree_queue, true, "Banjo/Enhancements",
                     "From dishonored-nx (sa2-nx's): Renut's render thread takes its work from a lock-free ring (one "
@@ -298,6 +303,7 @@ void RunRing() {
   static const bool batch_clock = REXCVAR_GET(banjo_renut_batch_clock);
   static const bool prefetch = REXCVAR_GET(banjo_renut_prefetch_next);
   static const int spin_us = REXCVAR_GET(banjo_renut_ring_spin_us);
+  static const bool hold_lock = REXCVAR_GET(renut_render_hold_state_lock);
   uint64_t pos = g_dequeue.load(std::memory_order_relaxed);
   for (;;) {
     if (spin_us > 0 && !RingReady(pos)) {
@@ -352,13 +358,36 @@ void RunRing() {
       g_item_start = start;
     size_t n = 0;
     Clock::time_point item_start = start;
+    std::unique_lock<std::mutex> state_lock(State().mutex, std::defer_lock);
+    uint32_t held = 0;
     do {
       RingSlot &slot = g_ring[pos & (kRingSlots - 1)];
       if (prefetch && RingReady(pos + 1))
         PrefetchItem(g_ring[(pos + 1) & (kRingSlots - 1)].item);
       if (!batch_clock)
         g_item_start = item_start;
-      Execute(slot.item);
+      if (hold_lock) {
+        ::renut::gpu::census::Scope census_scope(::renut::gpu::census::kRunItem);
+        if (slot.item.locked) {
+          if (!state_lock.owns_lock()) {
+            state_lock.lock();
+            held = 0;
+          }
+          slot.item.work();
+          if (++held >= 8) {
+            state_lock.unlock();
+            held = 0;
+          }
+        } else {
+          if (state_lock.owns_lock()) {
+            state_lock.unlock();
+            held = 0;
+          }
+          slot.item.work();
+        }
+      } else {
+        Execute(slot.item);
+      }
       slot.item.work = nullptr;  // the closure's captures go now, as the batch's cleared vector freed them
       slot.seq.store(pos + kRingSlots, std::memory_order_release);
       ++pos;
@@ -370,6 +399,8 @@ void RunRing() {
         item_start = end;
       }
     } while (n < kRingRun && RingReady(pos));
+    if (state_lock.owns_lock())
+      state_lock.unlock();
     if (batch_clock)
       g_busy += Clock::now() - start;
     bool wake;
