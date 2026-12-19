@@ -151,6 +151,11 @@ option(BLUR_CARD_VIEWS_ONLY "The generated tree's store cards only for Renut's v
 if(BLUR_CARD_VIEWS_ONLY)
     add_compile_definitions(REX_CARD_VIEWS_ONLY)
 endif()
+# ultimate-performance (Phase 2, Port 904, exact): shared base+reg REX_ADDR_D addressing on Switch.
+option(ULTIMATE_PERF_ADDR_D "Port 904: shared base+reg REX_ADDR_D asm barrier on Switch (exact)" ON)
+if(NOT ULTIMATE_PERF_ADDR_D)
+    add_compile_definitions(REX_ADDR_SHARED_OFF)
+endif()
 include(generated/rexglue.cmake)
 # Port 158 (from fnxf_xiii, its note of 2026-10-26): the function registration (generated/renut_register.cpp, one
 # function of about 44,000 SetFunction calls, run once at start) without optimisation in the Switch build. GCC's
