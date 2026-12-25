@@ -2,6 +2,7 @@
 #include "game_menu.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cfloat>
 #include <cmath>
 #include <string>
@@ -28,6 +29,9 @@
 #include "game_menu_fonts.h"
 #include "game_menu_text.h"  // blur-nx (2026-11-18): the menu's text in the Xbox 360's twelve languages
 #include "renut_engine/gpu/sm_graphics_options.h"
+#if defined(RENUT_LSFG)
+#include "renut_engine/gpu/backend/lsfg_present.h"
+#endif
 
 #include <rex/system/flags.h>              // rex::system::EffectiveLanguage
 #include <rex/system/util/xdbf_utils.h>    // the game's own languages (its XDBF)  // blur-nx (2026-11-18): Dear ImGui's misc/fonts, embedded by CMake (app/CMakeLists.txt)
@@ -528,6 +532,10 @@ std::string CurrentRaw(const Setting& s) {
     std::snprintf(buf, sizeof(buf), "%.1f", rex::cvar::Query<double>(s.key));
     return buf;
   }
+  if (s.key == "renut_lsfg_height_handheld" || s.key == "renut_lsfg_height_docked") {
+    const std::string v = rex::cvar::GetFlagByName(s.key);
+    return v.empty() || v == "0" ? rex::cvar::GetFlagByName("renut_lsfg_max_height") : v;
+  }
   return rex::cvar::GetFlagByName(s.key);
 }
 
@@ -674,8 +682,12 @@ GameMenuDialog::GameMenuDialog(rex::ui::ImGuiDrawer* drawer, std::filesystem::pa
                         [this] { Toggle(); });
 }
 
+// LSFG pauses while the in-game menu is open.
+std::atomic<bool> g_renut_game_menu_open{false};
+
 GameMenuDialog::~GameMenuDialog() {
   rex::ui::UnregisterBind("bind_game_menu");
+  g_renut_game_menu_open.store(false, std::memory_order_relaxed);
   if (state_ != State::kClosed)
     rex::ui::SetGameInputBlocked(false);
 }
@@ -700,6 +712,7 @@ void GameMenuDialog::Open() {
   LoadValues();
   rex::ui::SetGameInputBlocked(true);
   state_ = State::kOpening;
+  g_renut_game_menu_open.store(true, std::memory_order_relaxed);
   scroll_to_row_ = true;
   REXLOG_INFO("game menu: open");
 }
@@ -711,6 +724,7 @@ void GameMenuDialog::BeginClose() {
       Apply(s);
   Save();
   state_ = State::kClosing;
+  g_renut_game_menu_open.store(false, std::memory_order_relaxed);
   REXLOG_INFO("game menu: closed");
 }
 
@@ -809,6 +823,10 @@ void GameMenuDialog::Apply(Setting& s) {
   }
   if (!rex::cvar::SetFlagByName(s.key, c.raw))
     REXLOG_WARN("game menu: {} = {} not taken", s.key, c.raw);
+#if defined(RENUT_LSFG)
+  if (s.key == "renut_lsfg_mode" || s.key == "renut_lsfg_performance")
+    renut::gpu::lsfg_present::KickPrepareIfNeeded();
+#endif
   renut::gpu::sm_gfx::Refresh();
 #if REX_PLATFORM_SWITCH
   if (s.key.rfind("input_p", 0) == 0)
@@ -1299,9 +1317,22 @@ void GameMenuDialog::DrawFooter(float height) {
   dl->AddLine(ImVec2(p.x - 4.0f, p.y + font * 0.2f), ImVec2(p.x + width + 4.0f, p.y + font * 0.2f), U32(kAccentDim), 2.0f);
   bool warning = false;
   const std::string* help = HelpOf(tab_, row_, settings_, controls_, &warning);
-  if (help && !help->empty())
+  if (help && !help->empty()) {
+#if defined(RENUT_LSFG)
+    std::string combined;
+    const char* help_text = help->c_str();
+    if (tab_ == kSettings && row_[0] < int(settings_.size()) &&
+        settings_[size_t(row_[0])].key.rfind("renut_lsfg_", 0) == 0) {
+      combined = *help + "  [" + renut::gpu::lsfg_present::StatusText() + "]";
+      help_text = combined.c_str();
+    }
+    dl->AddText(g_text_font, g_text_size, ImVec2(p.x + font * 0.3f, p.y + font * 0.45f),
+                U32(warning ? kWarn : kTextDim), help_text, nullptr, width - font * 0.6f);
+#else
     dl->AddText(g_text_font, g_text_size, ImVec2(p.x + font * 0.3f, p.y + font * 0.45f),
                 U32(warning ? kWarn : kTextDim), help->c_str(), nullptr, width - font * 0.6f);
+#endif
+  }
   // The * note and the buttons, at the bottom.
   const char* keys = tab_ == kAchievements ? kKeysScroll : kKeysList;
   const bool note = tab_ == kSettings;

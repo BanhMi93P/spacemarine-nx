@@ -2505,7 +2505,9 @@ namespace plume {
             t->ownsMemory = false;
             DkImageLayoutMaker m;
             dkImageLayoutMakerDefaults(&m, device->dk);
-            m.flags = DkImageFlags_UsageRender | DkImageFlags_UsagePresent | DkImageFlags_HwCompression | DkImageFlags_Usage2DEngine;
+            m.flags = DkImageFlags_UsageRender | DkImageFlags_UsagePresent |
+                      (Deko3DGetOptions().swapchainCompression ? DkImageFlags_HwCompression : 0u) |
+                      DkImageFlags_Usage2DEngine;
             m.format = format;
             m.dimensions[0] = w;
             m.dimensions[1] = h;
@@ -2529,7 +2531,8 @@ namespace plume {
         // port 165: Deko3DOptions::swapInterval refreshes an image with vsync
         const uint32_t interval = std::min<uint32_t>(std::max<uint32_t>(Deko3DGetOptions().swapInterval, 1u), 4u);
         dkSwapchainSetSwapInterval(swapchain, vsync ? interval : 0);
-        logf("swapchain: %u images of %ux%u (format %d), swap interval %u", count, w, h, int(format), vsync ? interval : 0u);
+        logf("swapchain: %u images of %ux%u (format %d, %s), swap interval %u", count, w, h, int(format),
+             Deko3DGetOptions().swapchainCompression ? "compressed" : "not compressed", vsync ? interval : 0u);
         return true;
     }
 

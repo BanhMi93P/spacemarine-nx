@@ -778,7 +778,7 @@ namespace plume {
             flags |= DkImageFlags_UsageRender;
             // Colour targets compressed; depth too with Deko3DOptions::depthCompression (SwitchWakerHD's defaults left it
             // off as not verified).
-            if (!depth || g_deko3dOptions.depthCompression) {
+            if ((!depth || g_deko3dOptions.depthCompression) && !(desc.flags & RenderTextureFlag::NO_COMPRESSION)) {
                 flags |= DkImageFlags_HwCompression;
                 compressed = true;  // sasrt-nx (2026-10-21): Deko3DOptions::depthResolve
             }
@@ -1214,6 +1214,9 @@ namespace plume {
         return nullptr;
     }
 
+    static std::mutex g_activeDeviceMutex;
+    static Deko3DDevice *g_activeDevice = nullptr;
+
     bool Deko3DDevice::initialize() {
         {
             uint64_t heapFree = 0, processFree = 0;
@@ -1249,6 +1252,8 @@ namespace plume {
         // need some), variants maybe more: 64 KB a warp (about 8 MB for the GPU's warps).
         qm.perWarpScratchMemorySize = 64u << 10;
         perWarpScratch = qm.perWarpScratchMemorySize;
+        if (g_deko3dOptions.maxComputeJobs)
+            qm.maxConcurrentComputeJobs = std::clamp<uint32_t>(g_deko3dOptions.maxComputeJobs, 128u, 4096u);
         queue = dkQueueCreate(&qm);
         if (!queue) {
             logf("dkQueueCreate failed");
@@ -1298,6 +1303,10 @@ namespace plume {
         }
         pthread_attr_destroy(&attr);
         pthread_detach(thread);
+        {
+            std::lock_guard<std::mutex> lock(g_activeDeviceMutex);
+            g_activeDevice = this;
+        }
         logf("device ready: queue with zcull %s, depth targets %scompressed, vertex shader outputs %s, 1 MB of queue "
              "command memory; uam compile thread started", g_deko3dOptions.zcull ? "on" : "off",
              g_deko3dOptions.depthCompression ? "" : "not ", g_deko3dOptions.vsOutputs ? "pruned per pipeline" : "all written");
@@ -1311,6 +1320,11 @@ namespace plume {
     static uint64_t g_boostSince = 0;
 
     Deko3DDevice::~Deko3DDevice() {
+        {
+            std::lock_guard<std::mutex> lock(g_activeDeviceMutex);
+            if (g_activeDevice == this)
+                g_activeDevice = nullptr;
+        }
         {  // blur-nx (2026-11-18): the spare-chunk thread stopped first (it makes blocks and adds chunks)
             std::unique_lock<std::mutex> lock(spareMutex);
             spareStop = true;
@@ -2221,7 +2235,7 @@ namespace plume {
                     // 33-68 s late, the GPU at 51 ms a frame instead of 34 until then, and the prebuild's other
                     // (cached) pipelines queued behind them.
                     pick = std::find_if(compileQueue.begin(), compileQueue.end(), [hurry](const CompileJob *j) {
-                        return (j->async && j->cached) || (!j->async && (j->drawWaits || j->urgent || hurry));
+                        return (j->async && j->cached) || (!j->async && (j->drawWaits || j->urgent || (hurry && !j->rawThrottle)));
                     });
                     if (pick != compileQueue.end())
                         break;
@@ -2270,6 +2284,32 @@ namespace plume {
             }
             static const uam::Stage stages[] = {uam::Stage::Vertex, uam::Stage::TessCtrl, uam::Stage::TessEval,
                                                 uam::Stage::Geometry, uam::Stage::Fragment, uam::Stage::Compute};
+            if (job->rawUam) {
+                const uint64_t t0 = armTicksToNs(armGetSystemTick());
+                uam::setBanjoFlags(0);
+                uam::setBanjoFlags2(0);
+                uam::Result r = uam::compile(uam::Stage::Compute, job->source->c_str());
+                uam::setBanjoFlags(g_deko3dOptions.uamFlags);
+                uam::setBanjoFlags2(g_deko3dOptions.uamFlags2);
+                if (job->rawThrottle) {
+                    const int share = g_deko3dOptions.backgroundCompileShare;
+                    const int effShare = (share > 0 && share < 100) ? share : 25;
+                    const uint64_t now = armTicksToNs(armGetSystemTick());
+                    const uint64_t rest = (now - t0) * uint64_t(100 - effShare) / uint64_t(effShare);
+                    std::lock_guard<std::mutex> lock(compileMutex);
+                    compileRestUntilNs = std::min<uint64_t>(std::max<uint64_t>(compileRestUntilNs, now) + rest,
+                                                            now + uint64_t(15000000000ull));
+                }
+                {
+                    std::lock_guard<std::mutex> lock(compileMutex);
+                    job->ok = r.ok;
+                    *job->dksh = std::move(r.dksh);
+                    *job->log = std::move(r.log);
+                    job->done = true;
+                }
+                compileDone.notify_all();
+                continue;
+            }
             const uint64_t t0 = armTicksToNs(armGetSystemTick());
             {
                 static uint32_t logged = 0;
@@ -2362,6 +2402,21 @@ namespace plume {
             }
             compileDone.notify_all();
         }
+        {
+            std::lock_guard<std::mutex> lock(compileMutex);
+            for (CompileJob *j : compileQueue) {
+                if (j->async) {
+                    delete j;
+                } else {
+                    j->ok = false;
+                    if (j->log)
+                        *j->log = "deko3d uam worker stopped";
+                    j->done = true;
+                }
+            }
+            compileQueue.clear();
+        }
+        compileDone.notify_all();
         uam::shutdown();
         std::lock_guard<std::mutex> lock(compileMutex);
         compilerReady = false;
@@ -2459,6 +2514,48 @@ namespace plume {
             g_deko3dStats.compileBackgroundWaits++;
         }
         return job.ok;
+    }
+
+    bool Deko3DDevice::compileRawCompute(const std::string &source, std::vector<uint8_t> &dksh, std::string &log, bool throttle) {
+        CompileJob job;
+        job.stage = DkStage_Compute;
+        job.source = &source;
+        job.dksh = &dksh;
+        job.log = &log;
+        job.async = false;
+        job.drawWaits = false;
+        job.urgent = !throttle;
+        job.rawUam = true;
+        job.rawThrottle = throttle;
+        {
+            std::lock_guard<std::mutex> lock(compileMutex);
+            if (compileStop) {
+                log = "deko3d uam worker stopped";
+                return false;
+            }
+            // Queue behind live draw-blocking compiles, ahead of async background compiles.
+            auto at = std::find_if(compileQueue.begin(), compileQueue.end(), [throttle](const CompileJob *j) {
+                return j->async || (!j->drawWaits && (!throttle || !j->urgent));
+            });
+            compileQueue.insert(at, &job);
+        }
+        compileWake.notify_one();
+        std::unique_lock<std::mutex> lock(compileMutex);
+        compileDone.wait(lock, [&] { return job.done; });
+        return job.ok;
+    }
+
+    bool Deko3DCompileCompute(const std::string &glsl, std::vector<uint8_t> &dksh, std::string &log, bool throttle) {
+        Deko3DDevice *dev = nullptr;
+        {
+            std::lock_guard<std::mutex> lock(g_activeDeviceMutex);
+            dev = g_activeDevice;
+        }
+        if (!dev) {
+            log = "no active deko3d device";
+            return false;
+        }
+        return dev->compileRawCompute(glsl, dksh, log, throttle);
     }
 
     // banjo-nx (2026-10-21, asyncVariants): a background compile done (uam thread): into the cache file and the device's

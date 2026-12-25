@@ -1,1 +1,22 @@
-# spacemarine-nx: hand-written native functions (empty until real console profile data)
+# spacemarine-nx: verified hand-written native functions (banjo_hand_natives.h + sm_hand_natives.h)
+8295B650 id=82C111C0 exact=r3                  # XDK C runtime memcpy (62 console samples)
+8295BD40 id=82C116F0                           # XDK C runtime memset (13 console samples)
+8295BB80 exact=r3                              # XDK C runtime memmove (3 console samples)
+8295BAD8 exact=r4,r5,r6,r7,r8,r9,r10           # XDK C runtime word-aligned memcpy
+8221A520 id=821FBC70 exact=r1,r3               # Direct3D state flush (178 PC samples)
+82FA7660 exact=r3                              # XDK C runtime memcmp
+830BBA20 exact=r3                              # XDK C runtime strcmp
+830BBAD0 exact=r3                              # XDK C runtime strlen
+8295D420 exact=r3                              # XDK C runtime strncmp
+8295DB70 exact=r3,r5,r6                        # XDK C runtime memchr
+8295DBB0 exact=r3                              # XDK C runtime strrchr
+829616A0 exact=r3,r6                           # XDK C runtime strchr
+82963720 exact=r3                              # XDK C runtime _stricmp
+82C5B320                                       # Direct3D ChunkCopyAligned (128B)
+82C5B644                                       # Direct3D ChunkCopyAnySrc (128B)
+82C5BB10                                       # Direct3D ChunkCopyAlignedZ (128B)
+82C5BEA0                                       # Direct3D ChunkCopyAnySrcZ (128B)
+8291FBD0 exact=f1                              # Space Marine curve LUT binary search + lerp (39 console samples)
+82CD2968                                       # Space Marine Wwise channel gain/ramp mix (18 console samples)
+82935B68                                       # Space Marine Vec3 epsilon clamp (16 console samples)
+82CCD558                                       # Space Marine Wwise 2nd-order IIR Biquad filter (13 console samples)

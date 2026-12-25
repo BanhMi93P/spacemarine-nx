@@ -9,6 +9,7 @@
 #include "renut_engine/gpu/d3d/d3d_native.h"  // banjo-nx (2026-10-26): g_touch_compare
 #include "renut_engine/gpu/backend/queued.h"
 #include "renut_engine/gpu/render/draw.h"
+#include "renut_engine/gpu/render/surfaces.h"
 #include "renut_engine/gpu/render/textures.h"  // blur-nx (2026-11-17, audit #4/#5): ResolveRemakeReport
 #include "renut_engine/gpu/stage_census.h"  // blur-nx (2026-11-17, audit #17-#22, #30)
 #include "renut_engine/gpu/host_batch.h"  // blur-nx (2026-11-18, the Renut host batch)
@@ -2040,6 +2041,7 @@ void CountSmaa() {
 int32_t RenderHeightHandheld() { return REXCVAR_GET(banjo_renut_render_height_handheld); }
 int32_t RenderHeightDocked() { return REXCVAR_GET(banjo_renut_render_height_docked); }
 int32_t DisplayHeightDocked() { return REXCVAR_GET(banjo_renut_display_height_docked); }
+bool ConsoleModeDocked() { return ::renut::gpu::ConsoleDocked(); }
 int UpscaleFilter() { return REXCVAR_GET(banjo_renut_upscale_filter); }
 bool MakoFast() { return REXCVAR_GET(renut_mako_fast); }
 bool MakoFp16On() { return REXCVAR_GET(renut_mako_fp16); }

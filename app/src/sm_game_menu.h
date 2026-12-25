@@ -75,6 +75,37 @@ inline void BuildGameMenuRows(std::vector<blur::GameMenuDialog::Setting>& settin
            {"0.6", "0.6", "0.6"}, {"0.8", "0.8", "0.8"}, {"1.0", "1.0", "1.0"}},
           1, "FSR 1 RCAS sharpness attenuation in stops (0.0 = max crisp, live).");
 
+  // --- Frame Generation (LSFG / lsfg-deko3d) ---
+  add_row("LSFG Frame Gen", "renut_lsfg_mode", false,
+          {{"Off", "0", "0"},
+           {"30 x2 (60fps)", "1", "1"},
+           {"25 x2 (50fps)", "2", "2"},
+           {"20 x2 (40fps)", "3", "3"}},
+          0, "Lossless Scaling x2 frame gen (live; requires Frame Cap Off/60). Auto-compiles Lossless.dll once.",
+          true);
+
+  add_row("LSFG Quality", "renut_lsfg_performance", false,
+          {{"Performance", "true", "true"}, {"Quality", "false", "false"}},
+          0, "Performance (recommended; Quality is heavy and needs GPU OC) (live).");
+
+  add_row("LSFG Motion Detail", "renut_lsfg_flow", false,
+          {{"Full", "1", "1"}, {"Half", "2", "2"}, {"Quarter", "4", "4"}},
+          2, "Optical flow resolution scale: Quarter is fastest on Switch (live).");
+
+  add_row("LSFG Size (Handheld)", "renut_lsfg_height_handheld", false,
+          {{"640x360", "360", "360"},
+           {"852x480", "480", "480"},
+           {"960x540", "540", "540"},
+           {"1280x720", "720", "720"}},
+          2, "Handheld generated frame size: 540p matches native render (4.0ms); 480p/360p also supported (live).");
+
+  add_row("LSFG Size (Docked)", "renut_lsfg_height_docked", false,
+          {{"640x360", "360", "360"},
+           {"960x540", "540", "540"},
+           {"1280x720", "720", "720"},
+           {"1920x1080", "1080", "1080"}},
+          2, "Docked generated frame resolution (live).");
+
   // --- Shadows & Motion Blur ---
   add_row("World Shadow Res", "sm_world_shadow_res", false,
           {{"Full (800)", "Full", "\"Full\""}, {"Med (533)", "Medium", "\"Medium\""}, {"Off", "Off", "\"Off\""}},

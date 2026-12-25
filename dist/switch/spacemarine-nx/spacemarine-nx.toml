@@ -24,6 +24,7 @@ sm_local_shadow_res = "Medium"
 sm_motion_blur = "Reduced"
 
 # Pixel-identical GPU & deko3d optimizations (uam110-sw8-bnx7, SMAA 3-sample, MAKO FP16, NEON untile)
+ssasr_present_uncompressed = true
 banjo_deko3d_color_handover = true
 banjo_deko3d_uam_pressure = true
 sasrt_gpu_clip_spec = false
@@ -45,7 +46,7 @@ audio_xma_kick_without_lock = true
 audio_xma_kick_wake_idle_only = true
 banjo_system_core_xma = true
 audio_switch_pump_pairs = true
-masseffect_io_ranges_min_kb = 16
+masseffect_io_ranges_min_kb = 4
 masseffect_io_ranges_mb = 96
 rex_io_ranges_auto_off_mb = 0
 
@@ -60,9 +61,19 @@ menu_background_opacity = 0
 # 4-second startup splash + Update/DLC STFS installer overlay
 sm_skip_startup_intro = false
 
-# Logging & profiling (minimal warn logging for release; toggle Info / GPU Pass Profiler in + & - menu if needed)
+# Logging & profiling (disabled for release — only crash logs to logs/rex/rex_crash.log)
 log_file = "/switch/spacemarine-nx/logs/spacemarine_switch.log"
-log_level = "warn"
+log_level = "off"
 log_file_writer = true
 renut_gpu_profile = 0.0
 switch_perf_count_calls = false
+
+# Frame Generation (LSFG / lsfg-deko3d — toggle live in + & - menu; 30 x2 at 540p Performance + Quarter flow
+# enabled by default when user-supplied Lossless.dll is present, automatically bypassed if absent)
+# Place your own Lossless.dll in sdmc:/config/lsfg/Lossless.dll (or sdmc:/switch/spacemarine-nx/lsfg/Lossless.dll).
+# The Switch auto-compiles it once into Cache/Deko3D/{Performance,Quality}.
+# Tip for stock clocks: use renut_lsfg_mode = 2 (25 x2) or 3 (20 x2) with Performance + Quarter flow and renut_lsfg_height_handheld = 540 (or 480/360).
+renut_lsfg_mode = 1
+renut_lsfg_performance = true
+renut_lsfg_flow = 4
+renut_lsfg_height_handheld = 540

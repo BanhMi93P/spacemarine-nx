@@ -335,6 +335,44 @@ if(BANJO_RENUT_RENDERER)
     include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/banjo_renut_gpu.cmake")
 endif()
 
+# LSFG Frame Generation (lsfg-deko3d by PalindromicBreadLoaf, GPL-3.0-or-later;
+# runtime from renut_nx_ultimate_base / blacklight_reswitch; on-Switch DXBC/SPIR-V
+# compiler from StevensND/nfsmw-nx & Megabonk kit). Never commit Lossless.dll or caches.
+if(REXGLUE_PLATFORM_SWITCH AND TARGET banjo_renut_gpu)
+    set(_lsfg_dir "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/lsfg-deko3d")
+    set(_sc_dir "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/spirv-cross")
+    add_library(lsfg_deko3d STATIC
+        "${_lsfg_dir}/src/binding.cpp" "${_lsfg_dir}/src/cache_format.cpp" "${_lsfg_dir}/src/cache_load.cpp"
+        "${_lsfg_dir}/src/cache_store.cpp" "${_lsfg_dir}/src/dksh.cpp" "${_lsfg_dir}/src/error.cpp"
+        "${_lsfg_dir}/src/image_graph.cpp" "${_lsfg_dir}/src/layout.cpp" "${_lsfg_dir}/src/pe_resources.cpp"
+        "${_lsfg_dir}/src/schedule.cpp" "${_lsfg_dir}/src/sha256.cpp" "${_lsfg_dir}/src/shader_set.cpp"
+        "${_lsfg_dir}/src/spirv_module.cpp")
+    target_include_directories(lsfg_deko3d PUBLIC "${_lsfg_dir}/include")
+    target_compile_features(lsfg_deko3d PUBLIC cxx_std_20)
+    target_compile_options(lsfg_deko3d PRIVATE -O2 -fno-rtti)
+
+    add_library(spirv_cross_lsfg STATIC
+        "${_sc_dir}/spirv_cross.cpp" "${_sc_dir}/spirv_parser.cpp"
+        "${_sc_dir}/spirv_cross_parsed_ir.cpp" "${_sc_dir}/spirv_cfg.cpp" "${_sc_dir}/spirv_glsl.cpp")
+    target_include_directories(spirv_cross_lsfg PUBLIC "${_sc_dir}")
+    target_compile_features(spirv_cross_lsfg PUBLIC cxx_std_17)
+    target_compile_options(spirv_cross_lsfg PRIVATE -O2 -w -fexceptions -fno-rtti)
+
+    add_library(lsfg_prepare_lib STATIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/renut_engine/gpu/backend/lsfg_dxbc.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/renut_engine/gpu/backend/lsfg_translate.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/renut_engine/gpu/backend/lsfg_prepare_renut.cpp")
+    target_compile_features(lsfg_prepare_lib PUBLIC cxx_std_20)
+    target_compile_options(lsfg_prepare_lib PRIVATE -O2 -fexceptions -fno-rtti)
+    target_link_libraries(lsfg_prepare_lib PUBLIC lsfg_deko3d PRIVATE spirv_cross_lsfg plume rex::runtime)
+
+    target_sources(banjo_renut_gpu PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/renut_engine/gpu/backend/lsfg_present.cpp")
+    target_compile_definitions(banjo_renut_gpu PRIVATE RENUT_LSFG=1)
+    target_compile_definitions(renut PRIVATE RENUT_LSFG=1)
+    target_link_libraries(banjo_renut_gpu PRIVATE lsfg_deko3d lsfg_prepare_lib)
+    target_link_libraries(renut PRIVATE "$<LINK_ONLY:lsfg_prepare_lib>" "$<LINK_ONLY:lsfg_deko3d>" "$<LINK_ONLY:spirv_cross_lsfg>")
+endif()
+
 # The SDK compiles its own targets with these (sdk/CMakeLists.txt) but they did not reach the app's: without them GCC
 # (Switch) fuses separate guest multiplies and adds into FMAs across statements (-ffp-contract=fast is its default),
 # so the recompiled game's floating point drifted from the Xbox 360 and from the PC build (x86-64-v2 has no FMA), and

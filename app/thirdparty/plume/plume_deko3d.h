@@ -832,6 +832,8 @@ namespace plume {
             // fetch-specialised pipelines, built on the prebuild thread while the draws use the generic one): no rest.
             bool urgent = false;
             bool background = false;  // asked by a thread that does not draw (Deko3DSetBackgroundThread): queued last
+            bool rawUam = false;      // LSFG: raw uam compute compile (banjoFlags=0, no variant log, no rest)
+            bool rawThrottle = false; // LSFG: throttle raw compute compile via backgroundCompileShare when gameplay is live
             Deko3DVariantRequest request;  // the text is made from it on the uam thread, one at a time
             std::string ownSource;
             std::vector<uint8_t> ownDksh;
@@ -953,6 +955,7 @@ namespace plume {
         // Queues the request once (false: a background thread's, and their cap reached). compileMutex not held.
         bool queueAsync(const Deko3DVariantRequest &request, bool background, bool cached = false);
         bool compile(DkStage stage, const std::string &source, std::vector<uint8_t> &dksh, std::string &log);
+        bool compileRawCompute(const std::string &source, std::vector<uint8_t> &dksh, std::string &log, bool throttle = false);
         void finishAsync(CompileJob *job);
         // banjo-nx (2026-10-21): Deko3DRefreshPipeline's work; true while a stage still waits.
         bool refreshPipeline(Deko3DGraphicsPipeline *p, bool &changed);
@@ -1405,6 +1408,10 @@ namespace plume {
         // LostOdysseyRecomp's profile). Nothing on the CPU reads a descriptor after the epoch: the epoch only decides an
         // invalidate in the list being recorded, and the GPU sees the stores after the submission's system call.
         bool relaxedDescriptorCounters = true;
+        // LSFG: swapchain images without DkImageFlags_HwCompression (2D-engine blits hang with it on).
+        bool swapchainCompression = true;
+        // LSFG: raised maxConcurrentComputeJobs (0: deko3d's default 128; clamped to 128..4096).
+        uint32_t maxComputeJobs = 0;
     };
     // sasrt-nx (2026-11-08, Deko3DOptions::dataOnlyInvalidate): plume's own invalidate bit, above deko3d's flags.
     constexpr uint32_t Deko3DDataInvalidate = 1u << 30;
@@ -1429,4 +1436,6 @@ namespace plume {
     // preciseStencilWrite dropped (the old rule marked them), since the start.
     extern std::atomic<uint64_t> g_deko3dPreciseStencilSaved;
     inline const Deko3DOptions &Deko3DGetOptions() { return g_deko3dOptions; }
+    // LSFG: compile a raw GLSL compute shader on the device's single uam worker thread (banjoFlags=0).
+    bool Deko3DCompileCompute(const std::string &glsl, std::vector<uint8_t> &dksh, std::string &log, bool throttle = false);
 };

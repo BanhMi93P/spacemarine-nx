@@ -11,6 +11,14 @@
 
 REXCVAR_DECLARE(bool, banjo_show_fps);
 
+#if defined(RENUT_LSFG)
+namespace renut::gpu::lsfg_present {
+double ShownFps();
+double RealFps();
+bool GeneratingNow();
+}
+#endif
+
 inline double cpuMS;
 inline double gpuMS;
 inline int flock;
@@ -84,15 +92,28 @@ public:
 
         for (auto& counter : fpsManager->counters) {
             float fps = counter->averageFps;
+#if defined(RENUT_LSFG)
+            const bool lsfgOn = renut::gpu::lsfg_present::GeneratingNow();
+            const float lsfgShown = lsfgOn ? static_cast<float>(renut::gpu::lsfg_present::ShownFps()) : 0.0f;
+            const float lsfgReal = lsfgOn ? static_cast<float>(renut::gpu::lsfg_present::RealFps()) : 0.0f;
+            const float displayFps = (lsfgOn && lsfgShown > 0.5f) ? lsfgShown : fps;
+#else
+            const float displayFps = fps;
+#endif
             ImVec4 color;
-            if (fps < 30.0f) color = ImVec4(1.0f, 0.15f, 0.15f, 1.0f);
-            else if (fps < 60.0f) color = ImVec4(1.0f, 0.9f, 0.0f, 1.0f);
-            else if (fps <= 70.0f) color = ImVec4(0.2f, 1.0f, 0.2f, 1.0f);
+            if (displayFps < 30.0f) color = ImVec4(1.0f, 0.15f, 0.15f, 1.0f);
+            else if (displayFps < 60.0f) color = ImVec4(1.0f, 0.9f, 0.0f, 1.0f);
+            else if (displayFps <= 70.0f) color = ImVec4(0.2f, 1.0f, 0.2f, 1.0f);
             else color = ImVec4(0.2f, 0.6f, 1.0f, 1.0f);
 
             // Port 196 (S4ep1-nx's): "Shown" counts new images on the display; cpu and gpu only where a game hook
             // sets them.
-            ImGui::TextColored(color, "%.0f FPS", fps);
+            ImGui::TextColored(color, "%.0f FPS", displayFps);
+#if defined(RENUT_LSFG)
+            if (lsfgOn && lsfgShown > 0.5f) {
+                ImGui::TextColored(ImVec4(0.35f, 0.95f, 1.0f, 1.0f), "LSFG (%.0f real)", lsfgReal > 0.5f ? lsfgReal : fps);
+            }
+#endif
             if (cpuMS > 0.0) ImGui::TextColored(color,"cpu: %.1fms", cpuMS);
             if (gpuMS > 0.0) ImGui::TextColored(color,"gpu: %.1fms", gpuMS);
         }

@@ -50,7 +50,7 @@ Extract the release archive to the root of your Switch SD card (`sdmc:/`), then 
 ```text
 sdmc:/switch/spacemarine-nx/
   spacemarine-nx.nro         <- Main recompiled Nintendo Switch executable (PGO + LTO Release)
-  spacemarine-nx.toml        <- Release settings (540p + MAKO Scaler FP16 default, uam_pressure on, warn-only logging)
+  spacemarine-nx.toml        <- Release settings (540p + MAKO Scaler FP16, optional LSFG 30 x2, crash-only logging)
   deko3d_shaders_f77247.bin  <- Precompiled + predicted Maxwell DKSH shader cache (6,876 variants, flags 77247)
   game/                      <- Your extracted Xbox 360 dump (default.xex, data/, ...)
   update/                    <- Required TU4 STFS package (tu00000003_00000000) or extracted default.xexp
@@ -58,7 +58,7 @@ sdmc:/switch/spacemarine-nx/
 ```
 
 > [!NOTE]
-> The release `spacemarine-nx.toml` sets `log_level = "warn"`, `renut_gpu_profile = 0.0`, `banjo_show_profiler = false`, and `switch_perf_count_calls = false` to minimize SD card overhead during gameplay. If upgrading from `v1.0.0`, you may safely delete the old `deko3d_shaders.bin` file (`v1.0.1` uses `deko3d_shaders_f77247.bin` exclusively). If you previously ran a test build, delete any old `pgo/` or `logs/` data inside `sdmc:/switch/spacemarine-nx/`.
+> `spacemarine-nx.toml` ships with `log_level = "off"`, `renut_gpu_profile = 0.0`, `banjo_show_profiler = false`, and `switch_perf_count_calls = false` — no runtime logs are written during gameplay (fatal crashes still write to `logs/rex/rex_crash.log`). Optional **LSFG Frame Generation** (`renut_lsfg_mode = 1`, `30 x2` at `540p` Performance + Quarter flow) activates automatically if you place your own `Lossless.dll` at `sdmc:/config/lsfg/Lossless.dll` or `sdmc:/switch/spacemarine-nx/lsfg/Lossless.dll` (otherwise bypassed with zero throttle). If upgrading from `v1.0.0`, delete the old `deko3d_shaders.bin` file (`v1.0.1`+ uses `deko3d_shaders_f77247.bin`).
 
 ---
 
@@ -101,9 +101,9 @@ Use the tables below to verify that your release files and Xbox 360 inputs match
 
 | File | Size | SHA-256 | MD5 |
 | --- | --- | --- | --- |
-| `spacemarine-nx-v1.0.1.zip` | `62,015,742 B` (`59.14 MiB`) | `e020e5b2c929a0f3d44d20dcb6af15f9189dbefed53aff0e94c68e8614c478e5` | `50f4b1fdc9e52ad644c3e0bea2f5f72f` |
-| `spacemarine-nx.nro` (`v1.0.1 PGO+LTO Release`) | `112,741,060 B` (`107.52 MiB`) | `d6be75cd686a56c36db30cf6a7c29fb1b3a1168acf3a95d48396029057403fca` | `74ceaad24487137be7f8b3459e1437ce` |
-| `spacemarine-nx.toml` (release defaults) | `2,470 B` | `6203c0f2c7a14c1b2825bb2c69b55e179beccb110f46003d0550cef8ee89289c` | `b9c60bd4da9cb21137648c64b9a9d1d3` |
+| `spacemarine-nx-v1.0.2.zip` | `61,267,470 B` (`58.43 MiB`) | `b9274d272a53b870d4f281557e838b686000c0794f3138d59985f38431deeb82` | `d9553590e6a37a5ecd59dc2a8c13cd15` |
+| `spacemarine-nx.nro` (`v1.0.2 GCC 16.1 PGO+LTO`) | `107,039,428 B` (`102.08 MiB`) | `b2f1b7e1dfb3383c71ce648095ff0608d8341652a1066f45b47f22088284dc16` | `ec3d6cbdaed217697543c520db4db344` |
+| `spacemarine-nx.toml` (release defaults) | `3,137 B` | `0b62ca23db3d7a29e4c4dfa6d90342c339afaf7d09662ac66feb594fe80ab538` | `45a002615b3503087727545224fe544f` |
 | `deko3d_shaders_f77247.bin` (`6,876` Maxwell DKSH variants, flags `77247`) | `25,648,488 B` (`24.46 MiB`) | `355d243cc485c16a8dabdf813cd8be297d58f55d66040c4e95583c80fbf78129` | `feb2b359d2368a1034c1c0b29848fd71` |
 
 </div>
@@ -177,7 +177,8 @@ All 12 toggles default to **`On` / `Full` / `Game`** for full visual fidelity an
 11. **`11. Cloth Physics`** (`sm_cloth`): Havok character/banner cloth simulation jobs *(live, CPU gain)*.
 12. **`12. Texture Quality`** (`sm_texture_quality`): `Full` / `Half` mip drop *(`*` restart required)*.
 
-- **Overlay &amp; Debug Options:** **`FPS Counter`** (`banjo_show_fps = true` default), `CPU/GPU Profiler`, `GPU Pass Profiler`, `Menu Opacity` (`0` default), `Log Level` (`warn` default), and `Gameplay Controls`.
+- **LSFG Frame Generation (`renut_lsfg_mode`):** Live toggle (`Off`, `30 x2`, `25 x2`, `20 x2`), quality (`Performance` / `Quality`), motion flow (`Full` / `Half` / `Quarter`), and handheld/docked output size (`360p`–`1080p`). Auto-compiles user-supplied `Lossless.dll` once on Switch; bypassed cleanly if absent.
+- **Overlay &amp; Debug Options:** **`FPS Counter`** (`banjo_show_fps = true` default), `CPU/GPU Profiler`, `GPU Pass Profiler`, `Menu Opacity` (`0` default), `Log Level` (`off` default — crash logs only), and `Gameplay Controls`.
 
 ---
 
@@ -252,6 +253,7 @@ Requires a Windows toolchain setup with LLVM Clang, [devkitPro](https://devkitpr
 - **[ReXGlue SDK](https://github.com/rexglue/rexglue-sdk)** (Tom Clay) &amp; **[Xenia](https://xenia.jp)** — Xbox 360 static recompilation SDK &amp; OS emulation foundation.
 - **[reNut (`renut_nx_ultimate_base`)](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base)**, **[plume](https://github.com/renderbag/plume)**, **[XenosRecomp](https://github.com/hedge-dev/XenosRecomp)** — Direct3D9/Xenos renderer &amp; shader translation.
 - **[devkitPro](https://devkitpro.org)**, **[deko3d](https://github.com/devkitPro/deko3d)**, **[uam](https://github.com/devkitPro/uam)**, **[libnx](https://github.com/switchbrew/libnx)** — Nintendo Switch toolchain &amp; Maxwell GPU libraries.
+- **`lsfg-deko3d`** (PalindromicBreadLoaf), **`blacklight_reswitch`** (lemasterxar5), **[StevensND/nfsmw-nx](https://github.com/StevensND/nfsmw-nx)**, and **[SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross)** — optional LSFG frame generation runtime &amp; on-Switch shader compiler.
 - See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for complete license notices.
 
 ---

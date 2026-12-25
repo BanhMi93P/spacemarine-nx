@@ -36,6 +36,9 @@
 #include "renut_engine/gpu/render/pipeline.h"
 #include "renut_engine/gpu/backend/render_thread.h"
 #include "renut_engine/gpu/backend/video_internal.h"
+#if defined(RENUT_LSFG)
+#include "renut_engine/gpu/backend/lsfg_present.h"
+#endif
 #include "renut_engine/gpu/banjo_renut_tuning.h"
 #include "renut_engine/gpu/banjo_renut_record.h"  // banjo-nx (package 28b): banjo_renut_record_worker
 #include "renut_engine/gpu/render/surfaces.h"  // banjo-nx (2026-10-28): NoteGpuFrameForDynamicResolution
@@ -832,6 +835,7 @@ plume::RenderCommandList *SlotList(VideoState &s, uint32_t slot) {
 
 // banjo-nx (2026-11-21, item 5): video_internal.h.
 bool SubmitWasStaged(uint32_t slot) { return g_stage_submit[slot] != 0; }
+bool StageSubmitPlanned(VideoState &s) { return StageSubmitOn(s); }
 
 namespace {
 
@@ -1265,6 +1269,9 @@ void Video::BeginShutdown() {
   std::lock_guard lock(s.mutex);
   if (s.queue)
     detail::WaitAllSubmitted(s);
+#if defined(RENUT_LSFG)
+  lsfg_present::Shutdown();
+#endif
   banjo::renut_gpu::BeforeDeviceDestroyed();  // banjo-nx: the pipeline cache's last save
 }
 

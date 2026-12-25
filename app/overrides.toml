@@ -212,3 +212,9 @@ labels = [
 # ends in a terminator and reads no register that is undefined at a function entry. The comment says
 # where the pointer is stored ("pointer at") or built ("built at", inside the code range).
 "0x82487C28" = { }  # 2 instructions, pointer at 0x82031E30
+
+# Register-diet non-frame entries (only functions without __savegprlr/__restgprlr;
+# normal functions with __savegprlr MUST NOT be marked share_registers because the global
+# gate elides their save/restore and causes them to clobber callers' non-volatiles).
+"0x82FA7B50" = { share_registers = true }  # setjmp (direct calls use setjmp_address; saves cr1-cr7)
+"0x82FAB7B4" = { share_registers = true }  # 1-insn fragment (r26), 0 direct callers

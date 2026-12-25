@@ -194,7 +194,16 @@ REXCVAR_DEFINE_BOOL(banjo_hand_xaudio_mix, true, "Banjo/Enhancements",
                     "(one for the range); checked by the guard of the router's hook")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
-// Space Marine hand-written native definitions (currently base C runtime / XAudio stubs only).
+REXCVAR_DEFINE_BOOL(banjo_hand_sm_sdk, true, "Banjo/Enhancements",
+                    "Hand-written natives of Space Marine's XDK CRT and Direct3D chunk-copy routines")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
+REXCVAR_DEFINE_BOOL(banjo_hand_sm_hot, true, "Banjo/Enhancements",
+                    "Hand-written natives of Space Marine's top console-profiled leaf routines "
+                    "(curve LUT lookup, Wwise mix/biquad, Vec3 clamp)")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
+// Space Marine hand-written native definitions.
 
 namespace banjo::hand {
 
@@ -202,17 +211,21 @@ uint8_t g_state[kNatives] = {};
 
 namespace {
 constexpr const char* kNames[kNatives] = {"memcpy", "memset", "constant writers", "state flush writers",
-                                          "XAudio voice filter", "XAudio channel mix"};
+                                          "XAudio voice filter", "XAudio channel mix",
+                                          "Space Marine XDK CRT/D3D", "Space Marine hot leaves"};
 constexpr const char* kKeys[kNatives] = {"banjo_hand_memcpy", "banjo_hand_memset", "banjo_hand_constants",
                                          "banjo_hand_state_flush", "banjo_hand_audio_filter",
-                                         "banjo_hand_xaudio_mix"};
+                                         "banjo_hand_xaudio_mix",
+                                         "banjo_hand_sm_sdk", "banjo_hand_sm_hot"};
 bool Own(uint32_t which) {
   return which == kMemcpy           ? bool(REXCVAR_GET(banjo_hand_memcpy))
          : which == kMemset         ? bool(REXCVAR_GET(banjo_hand_memset))
          : which == kConstants      ? bool(REXCVAR_GET(banjo_hand_constants))
          : which == kFlush          ? bool(REXCVAR_GET(banjo_hand_state_flush))
          : which == kAudioFilter    ? bool(REXCVAR_GET(banjo_hand_audio_filter))
-                                    : bool(REXCVAR_GET(banjo_hand_xaudio_mix));
+         : which == kXAudioMix      ? bool(REXCVAR_GET(banjo_hand_xaudio_mix))
+         : which == kSmSdk          ? bool(REXCVAR_GET(banjo_hand_sm_sdk))
+                                    : bool(REXCVAR_GET(banjo_hand_sm_hot));
 }
 // banjo_hot_count: calls by size, bucket 0 = size 0, bucket k = sizes [2^(k-1), 2^k).
 std::atomic<uint64_t> g_sizes[kNatives][34];

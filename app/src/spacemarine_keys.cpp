@@ -45,6 +45,9 @@ int BlurFrameCapNow() {
   return v.empty() || v == "Off" ? 0 : std::atoi(v.c_str());
 }
 
+// Port 742: rate LSFG holds the game to (30, 25 or 20; 0: none) from lsfg_present.cpp.
+std::atomic<int> g_renut_lsfg_hold_fps{0};
+
 void renutFrameLimit() {
   using clock = std::chrono::steady_clock;
   static const int configured = [] {
@@ -52,7 +55,9 @@ void renutFrameLimit() {
     return v.empty() || v == "Off" ? 0 : std::atoi(v.c_str());
   }();
   const int live = g_frame_cap_live.load(std::memory_order_relaxed);
-  const int fps = live >= 0 ? live : configured;
+  int fps = live >= 0 ? live : configured;
+  if (const int held = g_renut_lsfg_hold_fps.load(std::memory_order_relaxed); held > 0 && (fps <= 0 || fps > held))
+    fps = held;
 #if BANJO_RENUT_RENDERER
   if (fps <= 0) {
     static const bool pacing = banjo::display_sync::FramePacingOn();

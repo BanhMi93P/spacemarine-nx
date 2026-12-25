@@ -31,6 +31,15 @@ REXCVAR_DEFINE_INT32(banjo_deko3d_swap_interval, 1, "Banjo/Enhancements",
                      "deko3d: the display refreshes each image is held for with vsync on, 1-4 (fnxf_xiii's frame "
                      "interval: 2 shows a 30 fps game evenly at 60 Hz, paced by the display itself). 1: as before")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// LSFG: swapchain images without hardware compression (required so 2D-engine blits do not hang the Switch).
+REXCVAR_DEFINE_BOOL(ssasr_present_uncompressed, true, "SSASR/GPU",
+                    "Swapchain images without hardware compression (required for LSFG; pixel-identical)")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// LSFG: raise deko3d maxConcurrentComputeJobs (default 512 for ~100 compute dispatches per generated frame).
+REXCVAR_DEFINE_INT32(renut_lsfg_compute_jobs, 512, "Renut",
+                     "deko3d maxConcurrentComputeJobs (128..4096; 512 for LSFG)")
+    .range(128, 4096)
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 // Port 161 (from fnxf_xiii, its note of 2026-11-05): see DiagLogWriter.
 REXCVAR_DEFINE_BOOL(banjo_deko3d_log_writer, true, "Banjo/Enhancements",
                     "deko3d.log's progress lines (memory blocks, compile threads, swapchain) written and flushed by a "
@@ -647,6 +656,8 @@ void InstallShaderCache() {
   options.diagBarriers = REXCVAR_GET(sasrt_deko3d_diag_barriers);  // sasrt-nx (2026-11-08)
   options.descriptorCache = REXCVAR_GET(lo_deko3d_descriptor_cache);                       // port 59
   options.relaxedDescriptorCounters = REXCVAR_GET(lo_deko3d_relaxed_descriptor_counters);  // port 59
+  options.swapchainCompression = !REXCVAR_GET(ssasr_present_uncompressed);
+  options.maxComputeJobs = uint32_t(std::clamp<int32_t>(REXCVAR_GET(renut_lsfg_compute_jobs), 128, 4096));
   plume::Deko3DSetOptions(options);
   sasrt::gpu_round::ApplyPlume();  // sasrt-nx (2026-11-08): the GPU round's items in plume (preciseDepthResolve)
   // banjo-nx (2026-10-28, the console's OOM): a block that finds no room in the heap gets the spare command buffers'.

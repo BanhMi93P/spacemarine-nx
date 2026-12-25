@@ -543,4 +543,6 @@ inline uint64_t ContentHash64(const void *data, size_t size, uint64_t seed = 0) 
   return XXH3_64bits_withSeed(data, size, seed);
 }
 
+bool ConsoleModeDocked();
+
 }  // namespace banjo::renut_gpu
